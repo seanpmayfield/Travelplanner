@@ -35,6 +35,7 @@ SOFTWARE.
 .live #tabs{display:grid;width:100%;grid-template-columns:repeat(4,1fr);gap:4px}.live #tabs button{min-height:42px;padding:6px 3px}
 .live #summary{padding:18px 20px;display:block}.live #view{overflow:visible}
 .live #where{font-size:19px;margin:8px 0 4px}.live #gps{border:0;color:#176156;padding:10px 0}
+#upNext{padding:15px 20px;background:#f1f6ef;display:flex;align-items:center;justify-content:space-between;gap:14px}#upNext strong{font-size:11px;color:#48665e}#upName{font-size:16px;font-weight:600;margin-top:4px;overflow-wrap:anywhere}#upTime{font-size:19px;text-align:right;white-space:nowrap}#upTime small{font-size:12px}
 #depart{background:#103e38;color:white;padding:21px;overflow-wrap:anywhere}
 #depart strong{color:#cfefab}#leave{font:600 clamp(30px,10vw,48px) system-ui;letter-spacing:-1px;margin:6px 0}
 #dest{font-size:21px;margin:12px 0 6px}#timing{line-height:1.45;color:#e2efe9}
@@ -205,6 +206,15 @@ function tick(){
  $('placeHint').textContent='GPS ±'+Math.round(fix.coords.accuracy)+' m · Plan: '+planned;
  $('pin').href='https://www.google.com/maps/search/?api=1&query='+fix.coords.latitude+','+fix.coords.longitude
  }
+ const upcoming=events.find(e=>e.startAt>now&&e!==next&&!['Travel','Wait','Marker'].includes(e.type));
+ $('upNext').hidden=!upcoming;
+ if(upcoming){
+ const t=upcoming.startAt,zone=upcoming.zone;
+ const day=v=>fmt(v,zone,{day:'numeric',month:'short'});
+ $('upName').textContent=upcoming.name;
+ $('upStart').textContent=local(t,zone);
+ $('upZone').textContent=(day(now)===day(t)?'':day(t)+' · ')+zoneName(zone)
+ }
  $('depart').hidden=!next;
  if(!next)return;
  const travel=next.type==='Travel',moving=next===active;
@@ -231,7 +241,7 @@ function tick(){
 function showLive(){
  livePlan=timeline();
  $('summary').innerHTML='<div class="line"><strong>NOW</strong><b id="now"></b></div><h2 id="where"></h2><div id="placeHint"></div><a id="pin" hidden rel="noreferrer" target="_blank">View on map</a><button id="gps">Use my location</button>';
- $('view').innerHTML='<div id="depart"><strong id="action"></strong><div id="leave"></div><div id="countdown"></div><h2 id="dest"></h2><div id="timing"></div><a id="directions" target="_blank" rel="noopener noreferrer"></a></div>';
+ $('view').innerHTML='<div id="depart"><strong id="action"></strong><div id="leave"></div><div id="countdown"></div><h2 id="dest"></h2><div id="timing"></div><a id="directions" target="_blank" rel="noopener noreferrer"></a></div><div id="upNext" hidden><div><strong>UP NEXT</strong><div id="upName"></div></div><b id="upTime"><span id="upStart"></span><small id="upZone"></small></b></div>';
  $('gps').onclick=toggleGPS;tick()
 }
 setInterval(tick,10000);
