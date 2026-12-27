@@ -30,9 +30,19 @@ SOFTWARE.
 <style>[hidden]{display:none!important}#gate{max-width:440px;margin:12vh auto;padding:32px;background:white;border-radius:20px;box-shadow:0 15px 55px #15363012}#gate a{display:inline-block;text-decoration:none;color:white;background:#106b5d;border-radius:9px;padding:14px 18px;font-weight:600}#gate p{line-height:1.6}#gate small{display:block;margin-top:20px}</style>
 <style>
 #guide{margin-top:16px;color:#36574f}summary{cursor:pointer;font-weight:650;padding:6px 0}.guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:15px;font-size:13px;line-height:1.5;margin-top:8px}.guide b{display:block;color:#163e37}
-#liveCards,.location{padding:16px 20px}.location{background:#eef6f1}#liveCards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr))}#liveCards>p{grid-column:1/-1;margin:0}article{padding:18px;border:1px solid #d8e3dd;border-radius:14px;line-height:1.55;overflow-wrap:anywhere}article:first-of-type{background:#103e38;color:white}article:first-of-type a,article:first-of-type strong{color:#d3f678}article h2{margin:12px 0 5px;line-height:1.2}article button{color:#103e38}article .tools{margin-top:16px;gap:16px}article a,.location a{font-weight:600}.eta{float:right}#tabs button[data-tab="3"]:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#39b683;margin-right:6px}#localClock{white-space:pre-wrap}#liveClock{font-size:clamp(18px,4vw,26px)}
+#workspace.live header .line,#workspace.live #meta,#workspace.live footer{display:none}
+.live .wrap{padding:16px 18px}.live h1{font:600 19px system-ui;margin:0}.live main{max-width:600px;padding:12px 14px}
+.live #tabs{display:grid;width:100%;grid-template-columns:repeat(4,1fr);gap:4px}.live #tabs button{min-height:42px;padding:6px 3px}
+.live #summary{padding:18px 20px;display:block}.live #view{overflow:visible}
+.live #where{font-size:19px;margin:8px 0 4px}.live #gps{border:0;color:#176156;padding:10px 0}
+#depart{background:#103e38;color:white;padding:21px;overflow-wrap:anywhere}
+#depart strong{color:#cfefab}#leave{font:600 clamp(30px,10vw,48px) system-ui;letter-spacing:-1px;margin:6px 0}
+#dest{font-size:21px;margin:12px 0 6px}#timing{line-height:1.45;color:#e2efe9}
+#directions{display:block;text-align:center;padding:14px 4px;border-radius:10px;background:#d3f678;color:#173c32;text-decoration:none;font-weight:700;margin-top:20px}
+#pin{display:inline-block;margin-right:15px}#placeHint{font-size:13px;line-height:1.45}
+#tabs button[data-tab="3"]:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#39b683;margin-right:6px}#localClock{white-space:pre-wrap}#liveClock{font-size:clamp(18px,4vw,26px)}
 @media(max-width:600px){#tabs{display:grid;grid-template-columns:repeat(4,auto);width:100%;gap:4px}#tabs button{padding:12px 6px}#liveCards,.location{padding:12px}input,select{font-size:16px}.guide{gap:8px}header .tools{gap:5px}header button{padding:8px}}
-</style><style>#routes{padding:18px 20px;border-bottom:1px solid #e1eae6}#routes .pair,.predictions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#routes label{min-width:0}#routes select{font-size:16px}#routes small{line-height:1.5;margin-top:9px}#estimate{overflow-wrap:anywhere}#estimate:not(:empty){margin-top:12px}#estimate .tools{gap:18px;margin-top:10px}.predictions>div{border-radius:10px;padding:14px;background:#edf6f0;line-height:1.6}.predictions>div+div{background:#edf4ff;color:#1b476d}.predictions h2{margin:4px 0}@media(max-width:560px){#routes{padding:14px}.predictions,#routes .pair{grid-template-columns:1fr;gap:6px}#routes label{margin:3px 0}#routes .tools{margin-top:10px}}</style><div id="gate"><h1>Private travel planner</h1><p id="progress" role="status">Checking your Google sign-in…</p><a href="https://script.google.com/macros/s/AKfycbyRABIuZgdeGw6oOHtEkBrM8TOvE2zCH6W5vCPkWEEhl3wKEmUOnTXvx7sVyS2uXRZhlw/exec" target="_top">Continue with Google</a><small>Use the Google account that owns this trip.</small></div>
+</style><div id="gate"><h1>Private travel planner</h1><p id="progress" role="status">Checking your Google sign-in…</p><a href="https://script.google.com/macros/s/AKfycbyRABIuZgdeGw6oOHtEkBrM8TOvE2zCH6W5vCPkWEEhl3wKEmUOnTXvx7sVyS2uXRZhlw/exec" target="_top">Continue with Google</a><small>Use the Google account that owns this trip.</small></div>
 <div id="workspace" hidden><header><div class="wrap"><div class="line"><strong>TRAVEL PLANNER</strong><div class="tools"><button id="rename">Rename</button><button id="open">Import</button><button id="save" class="primary">Export trip ↓</button><input hidden type="file" id="file" accept=".json"></div></div><h1 id="title"></h1><div id="meta"></div></div></header>
 <main><nav id="days"></nav><div class="line"><div class="tools" id="tabs"></div><div class="tools"><button id="undo">Undo</button><button id="day">Edit day</button><button id="add" class="primary">+ Add stop</button></div></div>
 <details id="guide" open><summary>How the times work</summary><div class="guide">
@@ -141,13 +151,9 @@ const places=[
  [/sacr.?.c.ur|montmartre/i,'Sacré-Cœur',48.887,2.343],[/moulin rouge/i,'Moulin Rouge',48.884,2.332],
  [/MSY/i,'New Orleans airport',29.993,-90.258]
 ];
-function landmark(e){
- const name=e.name.split('→').at(-1).trim();
- return places.find(p=>p[0].test(name))
-}
 let fix=null,watch=null,geoText='',livePlan;
 function stopGPS(){
- if(request||routeInfo?.a[0]==="My location")cancelRoute();
+
  if(watch!=null)navigator.geolocation.clearWatch(watch);
  watch=null;fix=null;geoText=''
 }
@@ -155,7 +161,7 @@ function toggleGPS(){
  if(watch!=null){stopGPS();tick();return}
  geoText='Finding your position…';
  try{
- watch=navigator.geolocation.watchPosition(p=>{if(watch!=null){if(!fix&&$('fromPoint')){$('fromPoint').value='gps';cancelRoute()}fix=p;tick()}},err=>{
+ watch=navigator.geolocation.watchPosition(p=>{if(watch!=null){fix=p;tick()}},err=>{
  stopGPS();geoText=err.code===1?'Location blocked. Allow location in browser settings or open GitHub Pages directly.':'Location unavailable. Try again outside.';tick()
  },{enableHighAccuracy:true,timeout:20000,maximumAge:30000})
  }catch{geoText='Location unavailable in this browser.'}
@@ -174,149 +180,59 @@ const hubs=[
  ['Russell Square station',51.523,-.1244],['Heathrow T5 station',51.4723,-.488],['Brick Lane market',51.5215,-.0719],['Spitalfields Market',51.5195,-.0756],['Covent Garden station',51.513,-.1243],['Millennium Bridge',51.5095,-.0985],['St James’s Park',51.5025,-.1349],['Whitehall',51.504,-.126],['Île de la Cité',48.8555,2.345],['Place du Tertre',48.8865,2.3408],['Versailles gardens',48.807,2.115],['Montmartre',48.886,2.343]
 ];
 const points=[...places.map(p=>p.slice(1)),...hubs];
-function matchPoint(name){
- const key=name.toLowerCase();
- if(/heathrow.*(t5|terminal 5)/.test(key))return points.indexOf(hubs[1]);
- if(key.includes('russell square'))return points.indexOf(hubs[0]);
- if(key.includes('paris hotel'))return points.findIndex(p=>p[0]==='Gare du Nord');
- const h=hubs.find(p=>key.includes(p[0].toLowerCase().split(' market')[0].replace(' station','')));
- if(h)return points.indexOf(h);
- return places.findIndex(p=>p[0].test(name))
+function liveStep(events,now){
+ const active=events.find(e=>e.startAt<=now&&now<e.endAt);
+ const future=events.filter(e=>e.startAt>now&&e.type!=='Wait');
+ const next=active?.type==='Travel'?active:future[0];
+ return {active,next}
 }
-let request,routeId=0,lastQuery=0,routeInfo;
-function cancelRoute(){
- routeId++;request?.abort();request=null;routeInfo=null;
- if($('estimate')){$('estimate').innerHTML='';$('checkRoute').disabled=false}
-}
-function setupRoutes(){
- const options=points.map(([name],i)=>({name,i})).sort((a,b)=>a.name.localeCompare(b.name)).map(({name,i})=>'<option value="'+i+'">'+esc(name)+'</option>').join('');
- $('routes').innerHTML='<div class="line"><h2>Leave now</h2><small>Walking & public transport</small></div><div class="pair"><label>From<select id="fromPoint"><option value="gps">My location</option>'+options+'</select></label><label>To<select id="toPoint">'+options+'</select></label></div><div class="tools"><button id="checkRoute" class="primary">Compare routes</button><button id="swapRoute">Swap</button><button id="nextRoute">Next journey</button></div><small id="routePrivacy">Compare sends the two selected coordinates to Transitous. Choose My location to use GPS. Routes leave now, not on your trip date.</small><div id="estimate" role="status"></div><small><a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous &amp; data sources</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://github.com/seanpmayfield/Travelplanner/issues" target="_blank" rel="noreferrer">Contact</a></small>';
- const a=$('fromPoint'),b=$('toPoint');
- function nextJourney(){
- cancelRoute();
- const leg=livePlan.events.find(e=>e.endAt>Date.now()&&e.type==='Travel'&&!e.shift&&e.name.includes('→')&&matchPoint(e.name.split('→').at(-1))>=0);
- const [start,end]=(leg?.name||'').split('→');
- const orig=matchPoint(start||''),dest=matchPoint(end||'');
- a.value=(fix&&Date.now()-fix.timestamp<120000)||orig<0?'gps':String(orig);
- b.value=String(dest>=0?dest:0);
- $('estimate').textContent=leg?'Next mapped journey · '+leg.name+' · '+time(leg.start)+' '+zoneName(leg.zone)+'. Estimates use departures now.':'Choose your endpoints.';
- }
- a.onchange=b.onchange=cancelRoute;
- $('nextRoute').onclick=nextJourney;
- $('swapRoute').onclick=()=>{if(a.value==='gps'){$('estimate').textContent='Choose a landmark as the starting point to swap.';return}cancelRoute();[a.value,b.value]=[b.value,a.value]};
- $('checkRoute').onclick=compareRoutes;
- nextJourney()
-}
-function zoneAt(p){return p[1]<40?us:p[2]>1?fr:uk}
-function stamp(t,z){return fmt(t,z,{hour:'2-digit',minute:'2-digit'})}
-function routeLinks(a,b){
- return '<div class="tools">'+['walking','transit'].map(mode=>'<a rel="noreferrer" target="_blank" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(a.slice(1).join(','))+'&destination='+encodeURIComponent(b.slice(1).join(','))+'&travelmode='+mode+'">'+(mode==='walking'?'Walk':'Transit')+' in Google Maps ↗</a>').join('')+'</div>'
-}
-function showEstimates(){
- if(!routeInfo||!$('estimate'))return;
- const {a,b,walk,transit,at}=routeInfo,z=zoneAt(b),age=Date.now()-at;
- const box=(title,minutes,arrival,detail)=>'<div><strong>'+title+'</strong><h2>'+(minutes!=null?duration(minutes)+' · '+stamp(arrival,z):'Unavailable')+'</h2>'+esc(detail)+'</div>';
- const details=transit?transit.summary:'Check Maps for other routes.';
- const stale=age>180000||(transit&&transit.first<=Date.now());
- if(routeInfo.expired===stale)return;routeInfo.expired=stale;
- $('estimate').innerHTML='<p>'+esc(a[0])+' → '+esc(b[0])+' · Checked '+stamp(at,z)+' '+zoneName(z)+'</p>'+
- (stale?'<p class="bad">Departure or estimate has expired. Compare routes again.</p>':'<div class="predictions">'+
- box('WALK · ARRIVE',walk?.minutes,at+(walk?.minutes||0)*60000,walk?.detail||'No walking route returned.')+
- box('TRANSIT · ARRIVE',transit?.minutes,transit?.arrival,details)+'</div>')+routeLinks(a,b);
-}
-async function compareRoutes(){
- const start=$('fromPoint').value,b=points[+$('toPoint').value],output=$('estimate');
- if(request)return;
- cancelRoute();
- if(start==='gps'&&(!fix||Date.now()-fix.timestamp>120000)){output.textContent='Tap Use my location above and wait for a GPS fix, or choose a landmark.';return}
- const a=start==='gps'?['My location',+fix.coords.latitude.toFixed(4),+fix.coords.longitude.toFixed(4)]:points[+start];
- if(start===$('toPoint').value){output.textContent='Choose two different points.';return}
- if(Math.abs(a[1]-b[1])>1.7||Math.abs(a[2]-b[2])>3){output.innerHTML='Choose a local journey. For long-distance trips, check the operator.'+routeLinks(a,b);return}
- const at=Date.now();
- if(at-lastQuery<5000){output.textContent='Wait a few seconds before requesting another estimate.';return}
- lastQuery=at;
- const id=routeId,controller=new AbortController();request=controller;
- const timeout=setTimeout(()=>controller.abort(),18000);
- $('checkRoute').disabled=true;output.textContent='Checking routes…';
- try{
- const results=await getRoutes(a,b,at,controller.signal);
- if(id!==routeId)return;
- routeInfo={a,b,at,...results};showEstimates()
- }catch{
- if(id===routeId)output.innerHTML='<p>Route service unavailable. Try again or open Maps.</p>'+routeLinks(a,b)
- }finally{clearTimeout(timeout);if(id===routeId){request=null;$('checkRoute').disabled=false}}
-}
-
-async function getRoutes(a,b,at,signal){
- const params=new URLSearchParams({fromPlace:a.slice(1).join(','),toPlace:b.slice(1).join(','),directModes:'WALK',maxDirectTime:'5400',transitModes:'TRANSIT'});
- const response=await fetch('https://api.transitous.org/api/v6/plan?'+params,{signal,credentials:'omit',referrerPolicy:'origin',cache:'no-store'});
- if(!response.ok)throw Error('Route unavailable');
- return interpretRoutes(await response.json(),at,zoneAt(b))
-}
-function interpretRoutes(data,at,z){
- const foot=data.direct?.find(r=>r.legs?.length&&r.legs.every(l=>l.mode==='WALK')&&Number.isFinite(r.duration));
- let walk,transit;
- if(foot){
- const distance=foot.legs.reduce((n,l)=>n+(Number(l.distance)||0),0);
- walk={minutes:Math.max(1,Math.ceil(foot.duration/60)),detail:(distance?(distance/1000).toFixed(1)+' km · ':'')+'Routed walking estimate'}
- }
- const rides=r=>r.legs.filter(l=>!['WALK','TRANSFER','WAIT'].includes(l.mode));
- const valid=(data.itineraries||[]).filter(r=>r.legs?.length&&rides(r).length&&!r.legs.some(l=>l.cancelled||l.from?.cancelled||l.to?.cancelled)&&Date.parse(r.startTime)>=at-60000&&Date.parse(r.endTime)>at&&Date.parse(rides(r)[0].startTime)>at).sort((r,s)=>Date.parse(r.endTime)-Date.parse(s.endTime));
- const r=valid[0];
- if(r){
- const legs=rides(r),first=legs[0],arrival=Date.parse(r.endTime),live=legs.filter(l=>l.realTime===true).length;
- const label=live===0?'Timetable only':live===legs.length?'Live updates':'Partial live data';
- const departure=Date.parse(first.startTime),delay=Math.round((departure-Date.parse(first.scheduledStartTime))/60000);
- const line=legs.map(l=>l.routeShortName||l.displayName||l.routeLongName||l.mode).join(' → ');
- const minutes=Math.ceil((arrival-at)/60000);
- const summary=label+' · '+line+' · Board at '+(first.from?.name||'stop')+' '+stamp(departure,z)+(first.realTime&&delay?' ('+Math.abs(delay)+' min '+(delay>0?'late':'early')+')':'')+' · Includes walking and waiting';
- transit={first:departure,arrival,minutes,summary}
- }
- return {walk,transit}
-}
-
 function tick(){
  if(mode!==3||!livePlan)return;
- const now=Date.now(),{events,missing}=livePlan;
- if(routeInfo&&now-routeInfo.at>0)showEstimates();
- const active=events.find(e=>e.startAt<=now&&now<e.endAt);
- const next=events.filter(e=>e.startAt>now&&e.type!=='Wait');
- const first=active||next[0],zone=first?.zone||events.at(-1)?.endZone||uk;
+ const now=Date.now(),{events}=livePlan,{active,next}=liveStep(events,now);
+ const z=active?.zone||next?.zone||events.at(-1)?.endZone||uk;
+ const local=(t,zone)=>fmt(t,zone,{hour:'2-digit',minute:'2-digit'});
+ const date=t=>fmt(t,z,{weekday:'short',day:'numeric',month:'short'});
  const fresh=fix&&now-fix.timestamp<120000;
- const card=(e,label)=>{
- const p=landmark(e),z=e.endZone,when=fmt(e.startAt,e.zone,{weekday:'short',day:'numeric',month:'short'});
- const dest=p?p[1]+', '+p[2]+','+p[3]:e.name.split('→').at(-1).trim();
- const left=Math.ceil(((e===active?e.endAt:e.startAt)-now)/60000);
- const countdown=left>=1440?Math.floor(left/1440)+'d '+Math.floor(left%1440/60)+'h':duration(left);
- const maps=p?encodeURIComponent(p[2]+','+p[3]):encodeURIComponent(dest+', '+zoneName(z));
- return '<article><strong>'+label+'</strong><b class="eta">'+(e===active?countdown+' left':'In '+countdown)+'</b><h2>'+esc(e.name)+'</h2>'+when+' · '+time(e.start)+' '+zoneName(e.zone)+' – '+time(e.end)+(e.zone!==z?' '+zoneName(z):'')+
- (e.note?'<p>'+esc(e.note)+'</p>':'')+(fresh&&p?'<p>About '+distance(p)+' to '+esc(p[1])+' in a straight line</p>':'')+
- '<div class="tools"><button data-day="'+e.index+'">View day</button>'+(e.type==='Wait'?'':'<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&destination='+maps+'&travelmode='+(/walk/i.test(e.note||'')?'walking':'transit')+'">'+(p?'Directions':'Check destination')+' ↗</a>')+'</div></article>'
- };
- const clockNow=z=>fmt(now,z,{hour:'2-digit',minute:'2-digit'});
- $('liveClock').textContent=fmt(now,zone,{weekday:'short',day:'numeric',month:'short'})+' · '+zoneName(zone)+' '+clockNow(zone);
- $('localClock').textContent='Your device '+clockNow(undefined)+'   ·   '+(zone===fr?'London '+clockNow(uk):'Paris '+clockNow(fr));
+ const planned=active?(active.type==='Wait'?'Free time':active.name):now<events[0]?.startAt?'Before your trip':next?'Between stops':'Trip complete';
+ $('now').textContent=zoneName(z)+' · '+local(now,z);
+ $('where').textContent=planned;
+ $('placeHint').textContent=geoText||'Based on your schedule';
  $('gps').textContent=watch==null?'Use my location':'Stop location';
- $('geo').textContent=fresh?'Location active · accuracy ±'+Math.round(fix.coords.accuracy)+' m':fix?'Waiting for a fresh location…':geoText||'Optional · distance to recognized landmarks. GPS is optional. The planner never saves it. Map links open Google Maps.';
+ $('pin').hidden=!fresh;if(!fresh)$('pin').removeAttribute('href');
  if(fresh){
- const nearest=events.map(landmark).filter(Boolean).sort((a,b)=>meters(a)-meters(b))[0];
- if(nearest&&meters(nearest)<50000)$('geo').textContent+=' · Nearest planned landmark: '+nearest[1]+' ('+distance(nearest)+', straight line)';
+ const nearest=points.slice().sort((a,b)=>meters([null,...a])-meters([null,...b]))[0],p=[null,...nearest];
+ $('where').textContent=meters(p)<1500&&fix.coords.accuracy<500?'Near '+nearest[0]+' · '+distance(p):fix.coords.latitude.toFixed(4)+', '+fix.coords.longitude.toFixed(4);
+ $('placeHint').textContent='GPS ±'+Math.round(fix.coords.accuracy)+' m · Plan: '+planned;
+ $('pin').href='https://www.google.com/maps/search/?api=1&query='+fix.coords.latitude+','+fix.coords.longitude
  }
- $('pin').hidden=!fresh;
- if(fresh)$('pin').href='https://www.google.com/maps/search/?api=1&query='+fix.coords.latitude+','+fix.coords.longitude;
- const html=(missing?'<p>'+missing+' day(s) missing dates. Use a day label like Sat 27 Mar.</p>':'')+
- (active?card(active,'NOW · SCHEDULED'):'<p>'+(first?(now<events[0].startAt?'Your trip hasn’t started yet.':'Free time between scheduled activities.'):events.length?'Your itinerary has ended.':'No scheduled activities.')+'</p>')+
- next.slice(0,3).map((e,i)=>card(e,i?'LATER':'UP NEXT')).join('');
- if($('liveCards')._html!==html){$('liveCards').innerHTML=html;$('liveCards')._html=html}
+ $('depart').hidden=!next;
+ if(!next)return;
+ const travel=next.type==='Travel',moving=next===active;
+ const dest=next.name.split('→').at(-1).trim();
+ const start=next.startAt,end=travel?next.endAt:start;
+ const mins=Math.ceil((start-now)/60000);
+ $('action').textContent=moving?'SCHEDULED DEPARTURE':travel?'LEAVE AT':'NEXT START';
+ $('leave').textContent=local(start,next.zone);
+ $('countdown').textContent=(date(start)!==date(now)?date(start)+' · ':'')+zoneName(next.zone)+(moving?' · Leave now if still here':mins>=1440?'':mins<=1?' · Now':' · In '+duration(mins));
+ $('dest').textContent=dest;
+ $('timing').textContent=travel?'Planned arrival '+local(end,next.endZone)+(next.endZone!==next.zone?' '+zoneName(next.endZone):'')+' · '+duration(next.len)+' travel':'No separate travel time scheduled';
+ let target=dest;
+ if(/heathrow.*(t5|terminal 5)/i.test(dest))target='Heathrow Terminal 5';
+ else if(/heathrow/i.test(dest))target='Heathrow Airport, London';
+ else if(/MSY/.test(dest))target='Louis Armstrong New Orleans International Airport';
+ else if(/russell square hotel/i.test(dest))target='Russell Square, London';
+ else if(/paris hotel/i.test(dest))target='Gare du Nord, Paris';
+ else if(/windsor castle|stonehenge|bath|versailles/i.test(dest))target=dest;
+ else {const point=places.find(p=>p[0].test(dest));target=(point?point[1]:dest)+', '+zoneName(next.endZone)}
+ const walk=/walk/i.test(next.note||'')&&!/tube|train|metro|bus|rail|coach/i.test(next.note||'');
+ $('directions').href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(target)+(travel?'&travelmode='+(walk?'walking':'transit'):'');
+ $('directions').textContent=/hotel/i.test(dest)?'Directions to hotel area ↗':'Directions in Google Maps ↗'
 }
 function showLive(){
- stopGPS();
  livePlan=timeline();
- $('summary').innerHTML='<h2 id="liveClock"></h2><div id="localClock"></div>';
- $('view').innerHTML='<div class="location"><div class="tools"><button id="gps">Use my location</button><a hidden id="pin" target="_blank" rel="noreferrer">Show my position ↗</a></div><small id="geo"></small></div><div id="routes"></div><div id="liveCards"></div>';
- $('gps').onclick=toggleGPS;setupRoutes();
- $('status').textContent='Times follow your itinerary, including clock changes. Distances use approximate landmarks. Check the exact entrance in Maps. Live updates depend on local feeds. Compare again to refresh estimates. Routes do not change your schedule.';
- tick()
+ $('summary').innerHTML='<div class="line"><strong>NOW</strong><b id="now"></b></div><h2 id="where"></h2><div id="placeHint"></div><a id="pin" hidden rel="noreferrer" target="_blank">View on map</a><button id="gps">Use my location</button>';
+ $('view').innerHTML='<div id="depart"><strong id="action"></strong><div id="leave"></div><div id="countdown"></div><h2 id="dest"></h2><div id="timing"></div><a id="directions" target="_blank" rel="noopener noreferrer"></a></div>';
+ $('gps').onclick=toggleGPS;tick()
 }
 setInterval(tick,10000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopGPS();else tick()});
@@ -324,6 +240,7 @@ window.addEventListener('pagehide',stopGPS);
 
 
 function render(){
+ $('workspace').classList.toggle('live',mode===3);
  const day=current(),p=plan(day);
  document.title=trip.title;$('title').textContent=trip.title;$('meta').textContent=trip.days.length+' days  ·  Local times  ·  '+syncState;
  $('days').innerHTML=trip.days.map((x,i)=>'<button data-day="'+i+'" class="'+(di===i?'active':'')+'">'+esc(x.label.split('|')[0])+'<small>'+esc(x.label.split('|')[1]||plan(x).span)+'</small></button>').join('')+'<button id="newday">+ Day</button>';
