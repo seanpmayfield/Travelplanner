@@ -4,10 +4,12 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#193633;font:14px system-ui,sans-serif;font-variant-numeric:tabular-nums}header{background:#103e38;color:white}main,.wrap{max-width:1260px;margin:auto;padding:22px 4%}.line,nav,.tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.line{justify-content:space-between}strong{letter-spacing:2px;font-size:12px}strong b{color:#d3f678;font-size:22px}h1{font:normal clamp(30px,5vw,50px) Georgia;margin:26px 0 10px}h2{font-size:20px;margin:0}button,input,select{font:inherit;color:inherit;padding:8px 11px;border:1px solid #cedad5;border-radius:8px;background:white}button{cursor:pointer;font-weight:600}button:hover{box-shadow:0 0 0 2px #81b8a0}header button{background:transparent;border-color:#60847e}button.active,.primary{background:#174e45;color:white;border-color:transparent}header .primary{background:#d3f678;color:#173c32}nav{flex-wrap:nowrap;overflow:auto;padding:6px 2px 14px}nav button{min-width:120px;text-align:left;flex:1;white-space:nowrap;padding:12px}small{display:block;font-size:12px;opacity:.8;margin-top:4px;font-weight:400}section{background:white;border:1px solid #dce3db;border-radius:14px;overflow:hidden;margin-top:14px}.pad{padding:19px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:11px 12px;border-top:1px solid #e4eae6}th{color:#546964;font-size:11px;text-transform:uppercase;letter-spacing:.7px;background:#f6f8f5}td:first-child{border-left:4px solid var(--c);font-weight:600}td:nth-child(2){white-space:normal;min-width:220px;max-width:330px}td input{width:76px;background:#fff9e2}td button{padding:5px 8px}tr.Travel{background:#f1f7ff;color:#214f7a}.bad{color:#ad3027;background:#ffede7;padding:4px;border-radius:5px}.Wait{background:#fff7e6}footer{padding:18px 0;color:#556a64;line-height:1.6}.legend{display:flex;gap:15px;flex-wrap:wrap;padding:14px}.dot{display:inline-block;background:var(--c);width:10px;height:10px;border-radius:3px;margin-right:5px}.chart{min-width:960px;padding:14px}.barrow{display:grid;grid-template-columns:240px 1fr;align-items:center;min-height:52px;border-bottom:1px solid #eee}.track{height:100%;position:relative;background:repeating-linear-gradient(90deg,#e1eae6 0 1px,transparent 1px var(--hour))}.bar{position:absolute;top:25%;height:50%;background:var(--c);min-width:2px;border-radius:4px}.hour{position:absolute;font-size:11px;color:#62736d;top:12px}dialog{border:0;border-radius:15px;padding:24px;width:min(470px,95vw);color:inherit}dialog::backdrop{background:#102d2b88}label{display:block;margin:12px 0}label input,select{display:block;width:100%;margin-top:4px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}a{color:#19608a}#meta{color:#c3ded4;margin-bottom:7px}button:disabled{opacity:.4;cursor:default}@media(max-width:650px){main,.wrap{padding:14px}button{font-size:12px}td,th{padding:8px}h1{margin-top:16px}.pad{padding:14px}}@media print{button,nav,footer{display:none}.scroll{overflow:visible}.chart{min-width:0}body{font-size:10px}td,th{padding:4px}*{print-color-adjust:exact}}
 </style>
-<header><div class="wrap"><div class="line"><strong><b>✦</b> WAYMARK</strong><div class="tools"><button id="rename">Rename</button><button id="open">Import</button><button id="save" class="primary">Export trip ↓</button><input hidden type="file" id="file" accept=".json"></div></div><h1 id="title"></h1><div id="meta"></div></div></header>
+<style>[hidden]{display:none!important}#gate{max-width:440px;margin:12vh auto;padding:32px;background:white;border-radius:20px;box-shadow:0 15px 55px #15363012}#gate a{display:inline-block;text-decoration:none;color:white;background:#106b5d;border-radius:9px;padding:14px 18px;font-weight:600}#gate p{line-height:1.6}#gate small{display:block;margin-top:20px}</style>
+<div id="gate"><strong>WAYMARK</strong><h1>Private travel planner</h1><p id="progress" role="status">Checking your Google sign-in…</p><a href="https://script.google.com/macros/s/AKfycbyRABIuZgdeGw6oOHtEkBrM8TOvE2zCH6W5vCPkWEEhl3wKEmUOnTXvx7sVyS2uXRZhlw/exec" target="_top">Continue with Google</a><small>Use the Google account that owns this trip.</small></div>
+<div id="workspace" hidden><header><div class="wrap"><div class="line"><strong><b>✦</b> WAYMARK</strong><div class="tools"><button id="rename">Rename</button><button id="open">Import</button><button id="save" class="primary">Export trip ↓</button><input hidden type="file" id="file" accept=".json"></div></div><h1 id="title"></h1><div id="meta"></div></div></header>
 <main><nav id="days"></nav><div class="line"><div class="tools" id="tabs"></div><div class="tools"><button id="undo">Undo</button><button id="day">Edit day</button><button id="add" class="primary">+ Add stop</button></div></div>
 <section><div id="summary" class="pad line"></div><div id="view" class="scroll"></div></section>
-<footer id="status"></footer></main>
+<footer id="status"></footer></main></div>
 <dialog id="editor"><form id="form"><h2>Edit itinerary</h2><label>Stop or journey<input name="name" required></label>
 <div class="pair"><label>Type<select name="type"><option>Stop</option><option>Meal</option><option>Travel</option><option>Entry</option><option>Marker</option></select></label><label>Local target<input type="time" name="time"></label></div>
 <div class="pair"><label>Suggested minutes<input name="base" type="number" required min="0" max="1440"></label><label>Minimum minutes<input name="min" type="number" required min="0" max="1440"></label></div>
@@ -15,15 +17,22 @@
 <label>Previous visit<input name="old"></label><label>Notes / transport mode<input name="note"></label>
 <div class="line"><button type="button" id="remove">Delete</button><button type="button" id="cancel">Cancel</button><button class="primary">Save stop</button></div></form></dialog>
 <script>
-const seed={"title":"A weekend in Lisbon","notes":"Sample trip. Replace the stops or import your own itinerary.","days":[{"label":"Saturday | Old town","items":[{"name":"Breakfast","type":"Meal","base":45,"target":540,"old":"","min":0,"shift":0,"note":"Sample stop"},{"name":"Hotel → Castle","type":"Travel","base":30,"target":null,"old":"","min":0,"shift":0,"note":"Walk"},{"name":"Castle overlook","type":"Stop","base":90,"target":630,"old":"75 min","min":0,"shift":0,"note":"Sample stop"},{"name":"Castle → Alfama","type":"Travel","base":25,"target":null,"old":"","min":0,"shift":0,"note":"Walk"},{"name":"Lunch in Alfama","type":"Meal","base":60,"target":780,"old":"","min":0,"shift":0,"note":"Sample stop"},{"name":"Explore the old town","type":"Stop","base":105,"target":null,"old":"","min":0,"shift":0,"note":"Sample stop"},{"name":"Alfama → Pier","type":"Travel","base":25,"target":null,"old":"","min":0,"shift":0,"note":"Walk"},{"name":"Sunset sail","type":"Stop","base":90,"target":1020,"old":"","min":0,"shift":0,"note":"Sample stop"}]},{"label":"Sunday | Belém","items":[{"name":"Breakfast","type":"Meal","base":45,"target":540,"old":"","min":0,"shift":0,"note":"Sample stop"},{"name":"Hotel → Belém","type":"Travel","base":30,"target":null,"old":"","min":0,"shift":0,"note":"Walk"},{"name":"Monastery","type":"Stop","base":90,"target":630,"old":"75 min","min":0,"shift":0,"note":"Sample stop"},{"name":"Monastery → Riverside","type":"Travel","base":25,"target":null,"old":"","min":0,"shift":0,"note":"Walk"},{"name":"Riverside lunch","type":"Meal","base":60,"target":780,"old":"","min":0,"shift":0,"note":"Sample stop"},{"name":"Waterfront walk","type":"Stop","base":105,"target":null,"old":"","min":0,"shift":0,"note":"Sample stop"}]}]};
+const seed={};
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const colors={Stop:'#168472',Travel:'#4185c2',Entry:'#bf8226',Wait:'#ecb857',Meal:'#905cb3',Marker:'#61756e'};
-const key='waymark-1-'+seed.title;
+
 let trip=seed,di=0,mode=0,historyStack=[],editing,local=true;
-try{trip=JSON.parse(localStorage.getItem(key))||seed}catch{local=false}
+
 const current=()=>trip.days[di],clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':'),time=n=>clock((n%1440+1440)%1440)+(n>=1440?' +1':''),duration=n=>Math.floor(n/60)+'h '+(n%60)+'m';
 function change(fn){historyStack.push(JSON.stringify([trip,di]));if(historyStack.length>50)historyStack.shift();fn();persist()}
-function persist(){try{localStorage.setItem(key,JSON.stringify(trip));local=true}catch{local=false}render()}
+let channel,revision,dirty=false,sending=false,syncState='Saved in Google Sheets';
+function persist(){dirty=true;syncState='Saving…';render();flush()}
+function flush(){
+ if(sending||!dirty)return;
+ sending=true;dirty=false;
+ channel.postMessage({kind:'save',data:JSON.stringify(trip),version:revision});
+}
+window.onbeforeunload=e=>{if(dirty||sending){e.preventDefault();e.returnValue=''}};
 function plan(day){
  let now=day.items[0]?.target??480,offset=0,rows=[],travel=0,waiting=0,late=0;
  day.items.forEach((e,i)=>{
@@ -50,14 +59,14 @@ function gantt(p){
 }
 function render(){
  const day=current(),p=plan(day);
- $('title').textContent=trip.title;$('meta').textContent=trip.days.length+' days  ·  Local times  ·  '+(local?'Stored in this browser':'Export to keep changes');
+ $('title').textContent=trip.title;$('meta').textContent=trip.days.length+' days  ·  Local times  ·  '+syncState;
  $('days').innerHTML=trip.days.map((x,i)=>'<button data-day="'+i+'" class="'+(di===i?'active':'')+'">'+esc(x.label.split('|')[0])+'<small>'+esc(x.label.split('|')[1]||plan(x).span)+'</small></button>').join('')+'<button id="newday">+ Day</button>';
  $('days').querySelector('.active').scrollIntoView({block:'nearest',inline:'nearest'});
  $('tabs').innerHTML=['Planner','Gantt','Day totals'].map((v,i)=>'<button class="'+(mode===i?'active':'')+'" data-tab="'+i+'">'+v+'</button>').join('');
  $('undo').disabled=!historyStack.length;
  $('summary').innerHTML=mode===2?'<h2>Trip overview</h2>':'<h2>'+esc(day.label)+'</h2><div>'+p.span+' &nbsp; · &nbsp; '+duration(p.travel)+' travel &nbsp; · &nbsp; '+p.waiting+' min free '+(p.late?'<b class="bad">'+p.late+' late</b>':'')+'</div>';
  $('view').innerHTML=mode===0?schedule(p):mode===1?gantt(p):table('Day|Local times|Elapsed|Travel|Free time|Late stops',trip.days.map((x,i)=>{let a=plan(x);return '<tr><td><button data-day="'+i+'">'+esc(x.label)+'</button></td><td>'+a.span+'</td><td>'+duration(a.rows.reduce((n,r)=>n+r.len,0))+'</td><td>'+duration(a.travel)+'</td><td>'+a.waiting+' min</td><td>'+a.late+'</td></tr>'}).join(''));
- $('status').textContent=(trip.notes||'')+' Edit yellow minutes to override a suggestion. Clear to restore it. Targets absorb early arrivals. Late times are projections, not changes to bookings. Export before changing browsers.';
+ $('status').textContent=(trip.notes||'')+' Edit yellow minutes to override a suggestion. Clear to restore it. Targets absorb early arrivals. Late times are projections, not changes to bookings. Refresh to see edits from another device.';
 }
 function edit(i){
  editing=i;let e=current().items[i]||{type:'Stop',base:30,min:0,shift:0};
@@ -90,5 +99,30 @@ $('file').onchange=async ev=>{try{
  if(typeof x.title!=='string'||!Array.isArray(x.days)||!x.days.length||!x.days.every(d=>typeof d.label==='string'&&Array.isArray(d.items)&&d.items.every(e=>typeof e.name==='string'&&typeof e.type==='string'&&Object.hasOwn(colors,e.type)&&e.type!=='Wait'&&valid(e.base,0,1440)&&valid(e.min,0,1440)&&valid(e.shift,-1440,1440)&&(e.mine==null||valid(e.mine,0,1440))&&(e.target==null||valid(e.target,0,1439)))))throw Error();
  change(()=>{trip=x;di=mode=0})
  }catch{alert('Choose a valid Waymark JSON export.')}finally{ev.target.value=''}};
-render()
+const embedded=top!==window;
+const nonce=embedded?location.hash.slice(1):crypto.randomUUID();
+const timeout=setTimeout(()=>{$('progress').textContent='Open the planner through Google if this browser blocks embedded sign-in.'},8000);
+window.addEventListener('message',e=>{
+ if(channel||!e.ports[0]||e.data?.waymark!==nonce||!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin))return;
+ if(embedded&&e.source!==parent)return;
+ channel=e.ports[0];
+ channel.onmessage=({data:m})=>{
+ if(m.kind==='error'){
+ clearTimeout(timeout);
+ if(!revision){$('progress').textContent=m.error;return}
+ sending=false;dirty=true;syncState='Unsaved · Export before refreshing';render();alert(m.error+' Export before refreshing.');return
+ }
+ if(m.kind==='trip'&&!revision){
+ clearTimeout(timeout);trip=JSON.parse(m.data);revision=m.version;render();$('gate').hidden=true;$('workspace').hidden=false
+ }else if(m.kind==='saved'&&sending){
+ revision=m.version;sending=false;if(dirty){flush();return}
+ syncState='Saved in Google Sheets';$('meta').textContent=trip.days.length+' days · Local times · '+syncState
+ }
+ };
+ channel.postMessage({kind:'load'})
+});
+if(!embedded){
+ const f=document.createElement('iframe');f.hidden=true;f.title='Google Sheets connection';
+ f.src='https://script.google.com/macros/s/AKfycbyRABIuZgdeGw6oOHtEkBrM8TOvE2zCH6W5vCPkWEEhl3wKEmUOnTXvx7sVyS2uXRZhlw/exec?bridge='+nonce;document.body.append(f)
+}
 </script></html>
