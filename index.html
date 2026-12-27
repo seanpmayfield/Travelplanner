@@ -54,6 +54,9 @@ SOFTWARE.
 </div></details><section><div id="summary" class="pad line"></div><div id="view" class="scroll"></div></section>
 <footer id="status"></footer></main></div>
 <style>.maptools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px}.maptools span{width:100%;overflow-wrap:anywhere}.maptools button{color:#165948;font-weight:600}#routeDialog{max-height:90dvh;overflow:auto}#routeForm input,#routeForm select{font-size:16px}#routeForm a{display:inline-block;padding:8px 8px 8px 0}#routeHint{overflow-wrap:anywhere}#routeForm .line{margin-top:18px}</style>
+<style>
+#tabs{grid-template-columns:repeat(5,auto)!important}.review{padding:0 18px 20px;line-height:1.5}.review p,#pinForm p{color:#496159;font-size:13px}.review summary{font-size:17px}.review h2{margin-top:20px}.pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:0 24px}.place,.leg{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e1e8e5;padding:12px 0;overflow-wrap:anywhere}.place .tools{flex-shrink:0}.review button,.review a{font-size:13px}.leg .tools{margin-top:8px}.leg label{width:80px;flex:none;font-size:12px}.leg input{background:#fff9e2;font-size:16px}#pinEditor input{font-size:16px}#pinTest{display:block;margin-bottom:20px}@media(max-width:600px){.review{padding:0 12px 12px}.place .tools{gap:5px}.review button{padding:8px}#tabs button{padding:10px 4px}.leg{align-items:flex-start}}</style>
+<dialog id="pinEditor"><form id="pinForm"><h2 id="pinHeading"></h2><label>Shared address or coordinates<input id="pinValue" maxlength="600" placeholder="Latitude, longitude"></label><p>Drop a pin in Google Maps and copy the coordinates here. Short share links cannot be imported. Clear to reset.</p><a id="pinTest" target="_blank" rel="noreferrer">Check in Google Maps ↗</a><div class="line"><button type="button" id="cancelPin">Cancel</button><button class="primary">Save pin</button></div></form></dialog>
 <dialog id="routeDialog"><form id="routeForm"><h2>Map settings</h2><p id="routeName"></p>
 <label>Google Maps destination<input name="mapTo" maxlength="300"><small>Use a place name, full address or latitude, longitude. Leave blank for the default.</small></label>
 <label>Travel mode<select name="mapMode"><option value="auto">Automatic</option><option value="walking">Walk</option><option value="transit">Public transport</option><option value="driving">Drive</option><option value="off">No directions · tour or transfer</option></select></label>
@@ -74,7 +77,7 @@ const seed={};
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const colors={Stop:'#168472',Travel:'#4185c2',Entry:'#bf8226',Wait:'#ecb857',Meal:'#905cb3',Marker:'#61756e'};
 
-let trip=seed,di=0,mode=new URLSearchParams(location.search).has('live')?3:0,historyStack=[],editing,local=true;
+let trip=seed,di=0,mode=new URLSearchParams(location.search).has('live')?3:new URLSearchParams(location.search).has('maps')?4:0,historyStack=[],editing,local=true;
 
 const current=()=>trip.days[di],clock=n=>[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':'),time=n=>clock((n%1440+1440)%1440)+(n>=1440?' +1':''),duration=n=>Math.floor(n/60)+'h '+(n%60)+'m';
 function change(fn){historyStack.push(JSON.stringify([trip,di]));if(historyStack.length>50)historyStack.shift();fn();persist()}
@@ -99,6 +102,133 @@ function plan(day){
  return {rows,travel,waiting,late,span:rows.length?time(rows[0].start)+' – '+time(now):'No stops'};
 }
 function table(head,body){return '<table><thead><tr>'+head.split('|').map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>'}
+
+
+const pinURL=q=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
+const coords=value=>{
+ const m=String(value).trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);
+ return m&&Math.abs(+m[1])<=90&&Math.abs(+m[2])<=180?[+m[1],+m[2]]:null
+};
+function placeKey(name,d){
+ let v=name.trim(),city=trip.days[d].label.split('|').pop().trim();
+ if(/hotel|collect bags/i.test(v))return /paris/i.test(v)||(!/russell|london/i.test(v)&&trip.days[d].items.some(x=>/^Paris hotel →/i.test(x.name)))?'Paris hotel':'London hotel';
+ if(/heathrow.*(t5|terminal 5)/i.test(v))return 'Heathrow T5 station';
+ if(/^london( return)?$/i.test(v))return 'Coach drop-off';
+ if(/coach pickup|tour check-in/i.test(v))return 'Coach pickup';
+ if(/tower gate|ceremony of the keys/i.test(v))return 'Tower of London';
+ if(/methodist easter/i.test(v))return 'Methodist Central Hall';
+ if(/museum security/i.test(v))return 'British Museum';
+ if(/phantom of the opera/i.test(v))return 'His Majesty’s Theatre';
+ if(/guard viewing/i.test(v))return 'Buckingham Palace';
+ if(/gardens and trianon|versailles gardens/i.test(v))return 'Versailles gardens';
+ if(/lunch in versailles/i.test(v))return 'Lunch in Versailles';
+ if(/^bath$/i.test(v))return 'Roman Baths';
+ if(/brick lane/i.test(v))return 'Brick Lane market';if(/spitalfields/i.test(v))return 'Spitalfields Market';if(/whitehall/i.test(v))return 'Whitehall';if(/montmartre/i.test(v))return 'Sacré-Cœur';
+ const known=places.find(p=>p[0].test(v));
+ if(known)return known[1];
+ const hub=hubs.find(p=>v.toLowerCase().includes(p[0].replace(/ (station|market)$/i,'').toLowerCase()));
+ if(hub)return hub[0];
+ return v+' · '+trip.days[d].label.split('|')[0].trim()
+}
+function keyFor(d,i,origin=false){
+ const items=trip.days[d].items,x=items[i],parts=x.name.split('→');
+ if(origin)return parts.length>1?placeKey(parts[0],d):'';
+ if(x.type!=='Travel'&&i&&items[i-1].type==='Travel'&&/^(lunch|dinner|early dinner|french dinner|pre-theatre dinner|tour check-in|london return|optional seine cruise)/i.test(x.name))
+ return keyFor(d,i-1);
+ return placeKey(parts.at(-1),d)
+}
+function pinData(k){
+ const p=points.find(x=>x[0]===k),saved=trip.pins?.['p:'+k],raw=typeof saved==='string'?saved:'';
+ return {key:k,value:raw||(p?p.slice(1).join(', '):''),saved:!!raw}
+}
+let reviewKeys=[],reviewAll=new URLSearchParams(location.search).has('maps'),onlyMissing=false,activePin,estimates=new Map();
+function previewPin(){
+ const v=$('pinValue').value.trim();
+ $('pinTest').hidden=!v;
+ $('pinTest').href=pinURL(v);
+ $('pinValue').setCustomValidity('')
+}
+function editPin(k){
+ activePin=k;const p=pinData(k);
+ $('pinHeading').textContent=k;
+ $('pinValue').value=p.value;previewPin();$('pinEditor').showModal()
+}
+$('pinValue').oninput=previewPin;
+$('cancelPin').onclick=()=>$('pinEditor').close();
+$('pinForm').onsubmit=ev=>{
+ ev.preventDefault();
+ let val=$('pinValue').value.trim();
+ if(/^https?:/i.test(val)){
+ let q='';
+ try{
+ const url=new URL(val),match=decodeURIComponent(val).match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/);
+ if(/(^|\.)google\.[a-z.]+$/i.test(url.hostname))q=match?match[1]+', '+match[2]:url.searchParams.get('query')||url.searchParams.get('q')||url.searchParams.get('destination')||''
+ }catch{}
+ if(!q||/^https?:/i.test(q))return invalidPin('Paste the address or coordinates. A short Maps link or map center does not identify a precise pin.');
+ val=q
+ }
+ if(/^-?[\d.]+\s*,\s*-?[\d.]+$/.test(val)&&!coords(val))return invalidPin('Check latitude and longitude.');
+ change(()=>{trip.pins??={};if(val)trip.pins['p:'+activePin]=val;else delete trip.pins['p:'+activePin]});
+ $('pinEditor').close()
+};
+function invalidPin(msg){$('pinValue').setCustomValidity(msg);$('pinValue').reportValidity()}
+function link(url,label){return url?'<a target="_blank" rel="noreferrer" href="'+esc(url)+'">'+label+' ↗</a>':''}
+function routeKey(d,i,m){return JSON.stringify([d,i,m.origin,m.to,m.how])}
+function review(){
+ const days=trip.days.map((day,d)=>({day,d})).filter(x=>reviewAll||x.d===di);
+ const keys=new Set(),legs=[];
+ for(const {day,d} of days){
+ for(const e of plan(day).rows){
+ if(e.i==null)continue;
+ const a=keyFor(d,e.i,true),b=keyFor(d,e.i);
+ if(a)keys.add(a);keys.add(b);
+ if(e.type==='Travel')legs.push({d,e,a,b,m:mapInfo(e,d)})
+ }}
+ reviewKeys=[...keys];const pins=reviewKeys.map(pinData);
+ const missing=pins.filter(x=>!x.value).length;
+ $('summary').innerHTML='<h2>Maps & travel times</h2><div class="tools"><button data-scope="day" class="'+(!reviewAll?'active':'')+'">Selected day</button><button data-scope="all" class="'+(reviewAll?'active':'')+'">All days</button></div>';
+ $('view').innerHTML='<div class="review"><details open><summary>Places · '+pins.length+' &nbsp; / &nbsp; '+missing+' need a pin</summary><p>Check each pin in Google Maps. Save a corrected address or coordinates here to update every matching visit. Suggested pins are approximate. A custom Map settings entry takes priority.</p><button id="filterPins">'+(onlyMissing?'Show all places':'Only missing pins')+'</button><div class="pins">'+pins.map((p,i)=>onlyMissing&&p.value?'':'<div class="place"><div><b>'+esc(p.key)+'</b><small>'+(!p.value?'Address needed':p.saved?'Saved · '+esc(p.value):'Suggested pin')+'</small></div><div class="tools">'+link(p.value?pinURL(p.value):'','Google Maps')+'<button data-place="'+i+'">'+(p.value?'Edit':'Set pin')+'</button></div></div>').join('')+'</div></details>'+
+ '<h2>Travel times</h2><p>Check the planned route in Google Maps, then enter total minutes. Clear the field to restore the suggested time. Estimate now sends only the two pins to Transitous. Checks are saved separately. Tap Use to apply minutes. Current departures can differ from your planned travel time. <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous sources</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://github.com/seanpmayfield/Travelplanner/issues" target="_blank" rel="noreferrer">Contact</a></p>'+
+ legs.map(({d,e,a,b,m})=>{
+ const i=e.i,id=d+'-'+i,available=!!m.preview&&!!m.origin&&!e.shift&&!m.hidden;
+ const eligible=available&&coords(m.origin)&&coords(m.to)&&['walking','transit'].includes(m.how);
+ const est=estimates.get(routeKey(d,i,m))||(e.checked?.key===routeKey(d,i,m)?e.checked:null);
+ return '<div class="leg"><div><small>'+esc(trip.days[d].label)+' · '+time(e.start)+'–'+time(e.end)+'</small><b>'+esc(e.name)+'</b><small>'+esc(e.note)+' · Suggested '+e.base+' min</small><div class="tools">'+(available?link(m.preview,'Google Maps'):(m.hidden?'Directions off':e.shift?'Use booked duration':'Set both pins'))+(eligible?'<button data-estimate="'+id+'">Estimate now</button>':'')+'<button data-legmap="'+id+'">Map settings</button></div><div id="result'+id+'" role="status">'+(est?resultHTML(est,id):available&&!eligible?'<small>Use coordinates at both ends for walking or transit estimates.</small>':'')+'</div></div><label>Minutes<input data-legtime="'+id+'" type="number" min="'+e.min+'" max="1440" inputmode="numeric" placeholder="'+e.len+'" value="'+(e.mine??'')+'"></label></div>'
+ }).join('')+'</div>';
+ $('filterPins').onclick=()=>{onlyMissing=!onlyMissing;review()};
+ $('status').textContent='Minutes update the schedule. Your original suggestions and booking targets stay unchanged.'
+}
+function resultHTML(r,id){
+ return '<small>'+esc(r.text)+'</small>'+(Number.isInteger(r.min)?'<button data-use="'+id+'">Use '+r.min+' min</button>':'')
+}
+let busyRoute=false;
+async function requestEstimate(id){
+ const [d,i]=id.split('-').map(Number),item=trip.days[d].items[i],m=mapInfo({...item,i},d),key=routeKey(d,i,m);
+ const output=$('result'+id);
+ if(busyRoute){output.textContent='Wait for the current check to finish.';return}
+ busyRoute=true;output.textContent='Checking…';
+ let r;
+ try{
+ const at=Date.now(),walking=m.how==='walking';
+ const q=new URLSearchParams({fromPlace:coords(m.origin).join(','),toPlace:coords(m.to).join(','),directModes:walking?'WALK':'',transitModes:walking?'':'TRANSIT',maxDirectTime:'5400'});
+ const response=await fetch('https://api.transitous.org/api/v6/plan?'+q,{referrerPolicy:'origin',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(18000)});
+ if(!response.ok)throw Error();
+ const data=await response.json();
+ const route=walking?data.direct?.find(x=>x.legs?.length&&x.legs.every(l=>l.mode==='WALK')):(data.itineraries||[]).filter(x=>x.legs?.some(l=>l.mode!=='WALK'&&l.mode!=='TRANSFER')&&!x.legs.some(l=>l.cancelled||l.from?.cancelled||l.to?.cancelled)&&Date.parse(x.startTime)>=at-60000&&Date.parse(x.endTime)>at).sort((a,b)=>Date.parse(a.endTime)-Date.parse(b.endTime))[0];
+ if(!route)throw Error();
+ const min=Math.ceil(walking?route.duration/60:(Date.parse(route.endTime)-at)/60000);
+ if(!(min>0&&min<=1440))throw Error();
+ const label=walking?'Walk':route.legs.some(l=>l.realTime)?'Transit with live data':'Transit timetable';
+ r={min,text:label+' · '+min+' min · '+new Date(at).toLocaleString()+' (device time)'+(walking?'':' · includes waiting')};
+ estimates.set(key,r);if(trip.days[d]?.items[i]===item&&key===routeKey(d,i,mapInfo({...item,i},d))){change(()=>item.checked={...r,key})}
+ }catch{r={text:'No estimate available. Check Google Maps and enter minutes.'}}
+ finally{busyRoute=false}
+ if(output.isConnected)output.innerHTML=resultHTML(r,id)
+}
+function setLeg(id,val){
+ const [d,i]=id.split('-').map(Number),x=trip.days[d].items[i];
+ change(()=>x.mine=val===''?null:Math.max(x.min,Number(val)))
+}
 
 function mapInfo(e,index,override){
  const items=trip.days[index].items;
@@ -133,9 +263,13 @@ function mapInfo(e,index,override){
  const point=places.find(p=>p[0].test(dest));target=(point?point[1]:dest)+', '+zoneName(zone)
  }
  const custom=String(settings.mapTo||'').trim();
+ const destination=pinData(keyFor(index,shared));
+ const from=pinData(keyFor(index,shared,true));
+ if(destination.value)target=destination.value;
+ else if(!custom)target='';
  const to=custom||target;
- const origin=String(settings.mapFrom||'').trim()||(parts.length>1?parts[0].trim():'');
- const walk=/walk/i.test(source.note||'')&&!/tube|train|metro|bus|rail|coach/i.test(source.note||'');
+ const origin=String(settings.mapFrom||'').trim()||from.value;
+ const walk=(/walk/i.test(source.note||'')||source.base<=15)&&!/tube|train|metro|bus|rail|coach/i.test(source.note||'');
  const how=mode==='auto'?(travel?(walk?'walking':'transit'):''):mode;
  const url=(from='')=>{
  if(!to||hidden)return '';
@@ -144,33 +278,33 @@ function mapInfo(e,index,override){
  if(from)params.set('origin',from);
  return 'https://www.google.com/maps/dir/?'+params
  };
- return {shared,hidden,isPickup,onCoach,custom,to,origin,target,live:url(),preview:url(origin),pin:to&&!hidden?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(to):''}
+ return {how,shared,hidden,isPickup,onCoach,custom,to,origin,target,live:url(),preview:url(origin),pin:to&&!hidden?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(to):''}
 }
 function mapTools(e){
  const m=mapInfo(e,di);
- const label=m.hidden?(m.onCoach?'Tour coach · directions off':'Directions off'):!m.to?'Pickup address needed':m.custom||'';
+ const label=m.hidden?(m.onCoach?'Tour coach · directions off':'Directions off'):!m.to?(m.isPickup?'Pickup address needed':'Set a pin in Maps'):m.custom||'';
  return '<div class="maptools">'+(label?'<span>'+esc(label)+'</span>':'')+
  (m.preview?'<a target="_blank" rel="noreferrer" href="'+esc(m.preview)+'">'+(m.origin?'Preview route':'Directions')+' ↗</a>':'')+
- '<button type="button" data-map="'+m.shared+'">'+(!m.to&&!m.hidden?'Set pickup':'Map settings')+'</button></div>'
+ '<button type="button" data-map="'+m.shared+'">'+(!m.to&&!m.hidden&&m.isPickup?'Set pickup':'Map settings')+'</button></div>'
 }
-let routeIndex;
+let routeIndex,routeDay;
 function draftMap(){
  const f=$('routeForm').elements;
  return {mapTo:f.mapTo.value.trim(),mapFrom:f.mapFrom.value.trim(),mapMode:f.mapMode.value}
 }
 function updateMap(){
- const m=mapInfo({...current().items[routeIndex],i:routeIndex},di,draftMap());
- $('routeHint').textContent=m.hidden?'Directions are off. This stays on your schedule.':!m.to?'Enter the exact meeting point from your tour confirmation.':'Destination: '+m.to;
+ const m=mapInfo({...trip.days[routeDay].items[routeIndex],i:routeIndex},routeDay,draftMap());
+ $('routeHint').textContent=m.hidden?'Directions are off. This stays on your schedule.':!m.to?'Enter a destination or use Maps to set a shared pin.':'Destination: '+m.to;
  for(const k of ['pin','preview','live']){
  const a=$('test'+k);a.hidden=!m[k]||(k==='preview'&&!m.origin);if(a.hidden)a.removeAttribute('href');else a.href=m[k]
  }
 }
-function openMap(i){
+function openMap(i,d=di){routeDay=d;
  routeIndex=i;
- const e=current().items[i],m=mapInfo({...e,i},di,{});
+ const e=trip.days[d].items[i],m=mapInfo({...e,i},d,{});
  const f=$('routeForm').elements;
  $('routeName').textContent=e.name;
- f.mapTo.value=e.mapTo||'';f.mapTo.placeholder=m.target||'Pickup point and full address';
+ f.mapTo.value=e.mapTo||'';f.mapTo.placeholder=m.target||'Enter a destination address';
  f.mapFrom.value=e.mapFrom||'';f.mapFrom.placeholder=m.origin||'Current location';
  f.mapMode.value=e.mapMode||'auto';
  $('routeForm').elements.resetBtn.onclick=()=>{f.mapTo.value='';f.mapFrom.value='';f.mapMode.value='auto';updateMap()};
@@ -180,7 +314,7 @@ $('routeForm').oninput=updateMap;
 $('routeCancel').onclick=()=>$('routeDialog').close();
 $('routeForm').onsubmit=ev=>{
  ev.preventDefault();const draft=draftMap();
- change(()=>{const item=current().items[routeIndex];for(const [k,v] of Object.entries(draft)){if(v&&!(k==='mapMode'&&v==='auto'))item[k]=v;else delete item[k]}});
+ change(()=>{const item=trip.days[routeDay].items[routeIndex];for(const [k,v] of Object.entries(draft)){if(v&&!(k==='mapMode'&&v==='auto'))item[k]=v;else delete item[k]}});
  $('routeDialog').close()
 };
 
@@ -324,11 +458,11 @@ function tick(){
  const m=mapInfo(next,next.index);
  const link=$('directions');link.hidden=!m.live;
  if(m.live){
- link.href=m.live;link.textContent=m.isPickup?'Directions to coach pickup ↗':!m.custom&&/hotel/i.test(dest)?'Directions to hotel area ↗':'Directions in Google Maps ↗'
+ link.href=m.live;link.textContent=m.isPickup?'Directions to coach pickup ↗':!m.custom&&/hotel/i.test(dest)?'Directions to hotel ↗':'Directions in Google Maps ↗'
  }else{
  link.removeAttribute('href');
  if(!m.hidden&&m.isPickup)$('timing').textContent+=' · Set pickup in Planner';
- else if(m.onCoach)$('timing').textContent+=' · Tour coach'
+ else if(!m.hidden)$('timing').textContent+=' · Set a pin in Maps';else if(m.onCoach)$('timing').textContent+=' · Tour coach'
  }
 }
 function showLive(){
@@ -348,10 +482,11 @@ function render(){
  document.title=trip.title;$('title').textContent=trip.title;$('meta').textContent=trip.days.length+' days  ·  Local times  ·  '+syncState;
  $('days').innerHTML=trip.days.map((x,i)=>'<button data-day="'+i+'" class="'+(di===i?'active':'')+'">'+esc(x.label.split('|')[0])+'<small>'+esc(x.label.split('|')[1]||plan(x).span)+'</small></button>').join('')+'<button id="newday">+ Day</button>';
  $('days').hidden=mode===3;$('guide').hidden=mode!==0;$('undo').parentElement.hidden=mode===3;
- if(mode!==3)$('days').querySelector('.active').scrollIntoView({block:'nearest',inline:'nearest'});
- $('tabs').innerHTML=['Planner','Gantt','Day totals','Live'].map((v,i)=>'<button class="'+(mode===i?'active':'')+'" data-tab="'+i+'">'+v+'</button>').join('');
+ if(mode!==3&&mode!==4)$('days').querySelector('.active').scrollIntoView({block:'nearest',inline:'nearest'});
+ $('tabs').innerHTML=['Planner','Gantt','Day totals','Live','Maps'].map((v,i)=>'<button class="'+(mode===i?'active':'')+'" data-tab="'+i+'">'+v+'</button>').join('');
  if(mode===3){showLive();return}stopGPS();
  $('undo').disabled=!historyStack.length;
+ $('day').hidden=$('add').hidden=mode===4;if(mode===4){review();return}
  $('summary').innerHTML=mode===2?'<h2>Trip overview</h2>':'<h2>'+esc(day.label)+'</h2><div>'+p.span+' &nbsp; · &nbsp; '+duration(p.travel)+' travel &nbsp; · &nbsp; '+p.waiting+' min free '+(p.late?'<b class="bad">'+p.late+' late</b>':'')+'</div>';
  $('view').innerHTML=mode===0?schedule(p):mode===1?gantt(p):table('Day|Local times|Elapsed|Travel|Free time|Late stops',trip.days.map((x,i)=>{let a=plan(x);return '<tr><td><button data-day="'+i+'">'+esc(x.label)+'</button></td><td>'+a.span+'</td><td>'+duration(a.rows.reduce((n,r)=>n+r.len,0))+'</td><td>'+duration(a.travel)+'</td><td>'+a.waiting+' min</td><td>'+a.late+'</td></tr>'}).join(''));
  $('status').textContent=(trip.notes||'')+' Refresh to see edits from another device.';
@@ -366,11 +501,16 @@ $('form').onsubmit=ev=>{ev.preventDefault();let e=Object.fromEntries(new FormDat
  change(()=>{let items=current().items;items[editing]={...items[editing],...e};if(items[editing].mine!=null)items[editing].mine=Math.max(e.min,items[editing].mine);mode=0});$('editor').close()};
 $('remove').onclick=()=>{change(()=>current().items.splice(editing,1));$('editor').close()};
 $('cancel').onclick=()=>$('editor').close();
-$('view').onchange=({target:t})=>{if(t.dataset.min==null)return;let e=current().items[t.dataset.min];if(!t.checkValidity()){t.reportValidity();t.value=e.mine??'';return}change(()=>e.mine=t.value===''?null:+t.value)};
+$('view').onchange=({target:t})=>{if(t.dataset.legtime){if(t.reportValidity())setLeg(t.dataset.legtime,t.value);return}if(t.dataset.min==null)return;let e=current().items[t.dataset.min];if(!t.checkValidity()){t.reportValidity();t.value=e.mine??'';return}change(()=>e.mine=t.value===''?null:+t.value)};
 document.addEventListener('click',({target:t})=>{
  let b=t.closest('button');if(!b)return;let a=b.dataset;
- if(a.day!=null){di=+a.day;if(mode>=2)mode=0;render()}
+ if(a.day!=null){di=+a.day;if(mode===4){reviewAll=false;onlyMissing=false}else if(mode>=2)mode=0;render()}
  if(a.tab!=null){mode=+a.tab;render()}
+ if(a.scope){reviewAll=a.scope==='all';onlyMissing=false;review()}
+ if(a.place!=null)editPin(reviewKeys[+a.place]);
+ if(a.legmap){const [d,i]=a.legmap.split('-').map(Number);openMap(i,d)}
+ if(a.estimate)requestEstimate(a.estimate);
+ if(a.use){const [d,i]=a.use.split('-').map(Number),m=mapInfo({...trip.days[d].items[i],i},d),r=estimates.get(routeKey(d,i,m))||trip.days[d].items[i].checked;if(Number.isInteger(r?.min))setLeg(a.use,r.min)}
  if(a.map!=null)openMap(+a.map);
  if(a.edit!=null)edit(+a.edit);
  if(a.up!=null||a.down!=null){let i=+(a.up??a.down),j=i+(a.up!=null?-1:1);change(()=>{let l=current().items;[l[i],l[j]]=[l[j],l[i]]})}
