@@ -53,6 +53,16 @@ SOFTWARE.
 <div><b>Target start</b>Planned local start time. Early arrival adds free time. Late arrival shows the delay without moving the target.</div>
 </div></details><section><div id="summary" class="pad line"></div><div id="view" class="scroll"></div></section>
 <footer id="status"></footer></main></div>
+<style>.maptools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px}.maptools span{width:100%;overflow-wrap:anywhere}.maptools button{color:#165948;font-weight:600}#routeDialog{max-height:90dvh;overflow:auto}#routeForm input,#routeForm select{font-size:16px}#routeForm a{display:inline-block;padding:8px 8px 8px 0}#routeHint{overflow-wrap:anywhere}#routeForm .line{margin-top:18px}</style>
+<dialog id="routeDialog"><form id="routeForm"><h2>Map settings</h2><p id="routeName"></p>
+<label>Google Maps destination<input name="mapTo" maxlength="300"><small>Use a place name, full address or latitude, longitude. Leave blank for the default.</small></label>
+<label>Travel mode<select name="mapMode"><option value="auto">Automatic</option><option value="walking">Walk</option><option value="transit">Public transport</option><option value="driving">Drive</option><option value="off">No directions · tour or transfer</option></select></label>
+<label>Preview start<input name="mapFrom" maxlength="300"><small>Live always starts from your current location.</small></label>
+<p id="routeHint"></p>
+<a id="testpin" target="_blank" rel="noreferrer">Check pin ↗</a>
+<a id="testpreview" target="_blank" rel="noreferrer">Preview route ↗</a>
+<a id="testlive" target="_blank" rel="noreferrer">From here ↗</a>
+<div class="line"><button name="resetBtn" type="button">Reset</button><button id="routeCancel" type="button">Cancel</button><button class="primary">Save map</button></div></form></dialog>
 <dialog id="editor"><form id="form"><h2>Edit itinerary</h2><label>Stop or journey<input name="name" required></label>
 <div class="pair"><label>Type<select name="type"><option>Stop</option><option>Meal</option><option>Travel</option><option>Entry</option><option>Marker</option></select></label><label>Target start (local time)<input type="time" name="time"></label></div>
 <div class="pair"><label>Suggested minutes<input name="base" type="number" required min="0" max="1440"></label><label>Minimum minutes<input name="min" type="number" required min="0" max="1440"></label></div>
@@ -89,6 +99,91 @@ function plan(day){
  return {rows,travel,waiting,late,span:rows.length?time(rows[0].start)+' – '+time(now):'No stops'};
 }
 function table(head,body){return '<table><thead><tr>'+head.split('|').map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>'}
+
+function mapInfo(e,index,override){
+ const items=trip.days[index].items;
+ const pickup=items.findIndex(x=>/→\s*coach pickup/i.test(x.name));
+ const end=items.findIndex((x,i)=>i>pickup&&/london return/i.test(x.name));
+ const checkin=pickup>=0&&e.i===pickup+1&&/tour check.in/i.test(e.name);
+ const shared=checkin?pickup:e.i;
+ const settings=override||items[shared]||{};
+ const source=items[shared]||e;
+ const isPickup=pickup>=0&&shared===pickup;
+ const onCoach=pickup>=0&&end>pickup&&shared>pickup+1&&shared<=end;
+ const mode=settings.mapMode||'auto';
+ const hidden=mode==='off'||(mode==='auto'&&!settings.mapTo&&(onCoach||/coach (estimate|first stop)/i.test(source.note||'')));
+ const travel=source.type==='Travel';
+ const parts=source.name.split('→');
+ const dest=parts.at(-1).trim();
+ let zone=uk;
+ for(let d=0;d<=index;d++){
+  if(trip.days[d].zone)zone=trip.days[d].zone;
+  for(const item of trip.days[d].items.slice(0,d===index?shared+1:undefined)){
+   zone=item.shift===60?fr:item.shift===-60?uk:item.shift===-360?us:zone
+  }
+ }
+ let target=dest;
+ if(isPickup)target='';
+ else if(/heathrow.*(t5|terminal 5)/i.test(dest))target='Heathrow Terminal 5';
+ else if(/heathrow/i.test(dest))target='Heathrow Airport, London';
+ else if(/MSY/.test(dest))target='Louis Armstrong New Orleans International Airport';
+ else if(/russell square hotel/i.test(dest))target='Russell Square, London';
+ else if(/paris hotel/i.test(dest))target='Gare du Nord, Paris';
+ else if(!/windsor castle|stonehenge|bath|versailles/i.test(dest)){
+ const point=places.find(p=>p[0].test(dest));target=(point?point[1]:dest)+', '+zoneName(zone)
+ }
+ const custom=String(settings.mapTo||'').trim();
+ const to=custom||target;
+ const origin=String(settings.mapFrom||'').trim()||(parts.length>1?parts[0].trim():'');
+ const walk=/walk/i.test(source.note||'')&&!/tube|train|metro|bus|rail|coach/i.test(source.note||'');
+ const how=mode==='auto'?(travel?(walk?'walking':'transit'):''):mode;
+ const url=(from='')=>{
+ if(!to||hidden)return '';
+ const params=new URLSearchParams({api:'1',destination:to});
+ if(how)params.set('travelmode',how);
+ if(from)params.set('origin',from);
+ return 'https://www.google.com/maps/dir/?'+params
+ };
+ return {shared,hidden,isPickup,onCoach,custom,to,origin,target,live:url(),preview:url(origin),pin:to&&!hidden?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(to):''}
+}
+function mapTools(e){
+ const m=mapInfo(e,di);
+ const label=m.hidden?(m.onCoach?'Tour coach · directions off':'Directions off'):!m.to?'Pickup address needed':m.custom||'';
+ return '<div class="maptools">'+(label?'<span>'+esc(label)+'</span>':'')+
+ (m.preview?'<a target="_blank" rel="noreferrer" href="'+esc(m.preview)+'">'+(m.origin?'Preview route':'Directions')+' ↗</a>':'')+
+ '<button type="button" data-map="'+m.shared+'">'+(!m.to&&!m.hidden?'Set pickup':'Map settings')+'</button></div>'
+}
+let routeIndex;
+function draftMap(){
+ const f=$('routeForm').elements;
+ return {mapTo:f.mapTo.value.trim(),mapFrom:f.mapFrom.value.trim(),mapMode:f.mapMode.value}
+}
+function updateMap(){
+ const m=mapInfo({...current().items[routeIndex],i:routeIndex},di,draftMap());
+ $('routeHint').textContent=m.hidden?'Directions are off. This stays on your schedule.':!m.to?'Enter the exact meeting point from your tour confirmation.':'Destination: '+m.to;
+ for(const k of ['pin','preview','live']){
+ const a=$('test'+k);a.hidden=!m[k]||(k==='preview'&&!m.origin);if(a.hidden)a.removeAttribute('href');else a.href=m[k]
+ }
+}
+function openMap(i){
+ routeIndex=i;
+ const e=current().items[i],m=mapInfo({...e,i},di,{});
+ const f=$('routeForm').elements;
+ $('routeName').textContent=e.name;
+ f.mapTo.value=e.mapTo||'';f.mapTo.placeholder=m.target||'Pickup point and full address';
+ f.mapFrom.value=e.mapFrom||'';f.mapFrom.placeholder=m.origin||'Current location';
+ f.mapMode.value=e.mapMode||'auto';
+ $('routeForm').elements.resetBtn.onclick=()=>{f.mapTo.value='';f.mapFrom.value='';f.mapMode.value='auto';updateMap()};
+ updateMap();$('routeDialog').showModal()
+}
+$('routeForm').oninput=updateMap;
+$('routeCancel').onclick=()=>$('routeDialog').close();
+$('routeForm').onsubmit=ev=>{
+ ev.preventDefault();const draft=draftMap();
+ change(()=>{const item=current().items[routeIndex];for(const [k,v] of Object.entries(draft)){if(v&&!(k==='mapMode'&&v==='auto'))item[k]=v;else delete item[k]}});
+ $('routeDialog').close()
+};
+
 function schedule(p){return table('Type|Stop or journey|Start|End|Your minutes|Suggested min|2025 visit|Target start|Edit',p.rows.map(e=>{
  let i=e.i,route=e.type==='Travel'&&e.name.includes('→')?'<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(e.name.split('→')[0].trim())+'&destination='+encodeURIComponent(e.name.split('→')[1].trim())+'&travelmode='+(/walk/i.test(e.note)?'walking':'transit')+'">Directions ↗</a>':'';
  return '<tr class="'+e.type+'" style="--c:'+colors[e.type]+'"><td>'+e.type+'</td><td><b>'+esc(e.name)+'</b><small>'+esc(e.note)+' '+route+'</small></td><td>'+time(e.start)+'</td><td>'+time(e.end)+'</td>'+(i==null?'<td colspan="5">'+e.len+' min free</td>':'<td><input aria-label="Minutes for '+esc(e.name)+'" type="number" min="'+e.min+'" max="1440" data-min="'+i+'" placeholder="'+e.len+'" value="'+(e.mine??'')+'"></td><td>'+e.base+(e.min?' · min '+e.min:'')+'</td><td>'+esc(e.old||'—')+'</td><td>'+(e.target==null?'—':time(e.target))+(e.gap<0?'<small class="bad">'+(-e.gap)+' min late</small>':'')+'</td><td><button data-edit="'+i+'">Edit</button> <button data-up="'+i+'" '+(!i?'disabled':'')+'>↑</button> <button data-down="'+i+'" '+(i===current().items.length-1?'disabled':'')+'>↓</button></td>')+'</tr>'
@@ -226,17 +321,15 @@ function tick(){
  $('countdown').textContent=(date(start)!==date(now)?date(start)+' · ':'')+zoneName(next.zone)+(moving?' · Leave now if still here':mins>=1440?'':mins<=1?' · Now':' · In '+duration(mins));
  $('dest').textContent=dest;
  $('timing').textContent=travel?'Planned arrival '+local(end,next.endZone)+(next.endZone!==next.zone?' '+zoneName(next.endZone):'')+' · '+duration(next.len)+' travel':'No separate travel time scheduled';
- let target=dest;
- if(/heathrow.*(t5|terminal 5)/i.test(dest))target='Heathrow Terminal 5';
- else if(/heathrow/i.test(dest))target='Heathrow Airport, London';
- else if(/MSY/.test(dest))target='Louis Armstrong New Orleans International Airport';
- else if(/russell square hotel/i.test(dest))target='Russell Square, London';
- else if(/paris hotel/i.test(dest))target='Gare du Nord, Paris';
- else if(/windsor castle|stonehenge|bath|versailles/i.test(dest))target=dest;
- else {const point=places.find(p=>p[0].test(dest));target=(point?point[1]:dest)+', '+zoneName(next.endZone)}
- const walk=/walk/i.test(next.note||'')&&!/tube|train|metro|bus|rail|coach/i.test(next.note||'');
- $('directions').href='https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(target)+(travel?'&travelmode='+(walk?'walking':'transit'):'');
- $('directions').textContent=/hotel/i.test(dest)?'Directions to hotel area ↗':'Directions in Google Maps ↗'
+ const m=mapInfo(next,next.index);
+ const link=$('directions');link.hidden=!m.live;
+ if(m.live){
+ link.href=m.live;link.textContent=m.isPickup?'Directions to coach pickup ↗':!m.custom&&/hotel/i.test(dest)?'Directions to hotel area ↗':'Directions in Google Maps ↗'
+ }else{
+ link.removeAttribute('href');
+ if(!m.hidden&&m.isPickup)$('timing').textContent+=' · Set pickup in Planner';
+ else if(m.onCoach)$('timing').textContent+=' · Tour coach'
+ }
 }
 function showLive(){
  livePlan=timeline();
@@ -278,6 +371,7 @@ document.addEventListener('click',({target:t})=>{
  let b=t.closest('button');if(!b)return;let a=b.dataset;
  if(a.day!=null){di=+a.day;if(mode>=2)mode=0;render()}
  if(a.tab!=null){mode=+a.tab;render()}
+ if(a.map!=null)openMap(+a.map);
  if(a.edit!=null)edit(+a.edit);
  if(a.up!=null||a.down!=null){let i=+(a.up??a.down),j=i+(a.up!=null?-1:1);change(()=>{let l=current().items;[l[i],l[j]]=[l[j],l[i]]})}
  if(b.id==='newday'){let label=prompt('Day label, for example Friday | Paris');if(label)change(()=>{di=trip.days.push({label,items:[]})-1;mode=0})}
