@@ -185,7 +185,7 @@ $('routeForm').onsubmit=ev=>{
 };
 
 function schedule(p){return table('Type|Stop or journey|Start|End|Your minutes|Suggested min|2025 visit|Target start|Edit',p.rows.map(e=>{
- let i=e.i,route=e.type==='Travel'&&e.name.includes('→')?'<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(e.name.split('→')[0].trim())+'&destination='+encodeURIComponent(e.name.split('→')[1].trim())+'&travelmode='+(/walk/i.test(e.note)?'walking':'transit')+'">Directions ↗</a>':'';
+ let i=e.i,route=i==null?'':mapTools(e);
  return '<tr class="'+e.type+'" style="--c:'+colors[e.type]+'"><td>'+e.type+'</td><td><b>'+esc(e.name)+'</b><small>'+esc(e.note)+' '+route+'</small></td><td>'+time(e.start)+'</td><td>'+time(e.end)+'</td>'+(i==null?'<td colspan="5">'+e.len+' min free</td>':'<td><input aria-label="Minutes for '+esc(e.name)+'" type="number" min="'+e.min+'" max="1440" data-min="'+i+'" placeholder="'+e.len+'" value="'+(e.mine??'')+'"></td><td>'+e.base+(e.min?' · min '+e.min:'')+'</td><td>'+esc(e.old||'—')+'</td><td>'+(e.target==null?'—':time(e.target))+(e.gap<0?'<small class="bad">'+(-e.gap)+' min late</small>':'')+'</td><td><button data-edit="'+i+'">Edit</button> <button data-up="'+i+'" '+(!i?'disabled':'')+'>↑</button> <button data-down="'+i+'" '+(i===current().items.length-1?'disabled':'')+'>↓</button></td>')+'</tr>'
 }).join(''))}
 function gantt(p){
