@@ -45,7 +45,7 @@ SOFTWARE.
 @media(max-width:600px){#tabs{display:grid;grid-template-columns:repeat(4,auto);width:100%;gap:4px}#tabs button{padding:12px 6px}#liveCards,.location{padding:12px}input,select{font-size:16px}.guide{gap:8px}header .tools{gap:5px}header button{padding:8px}}
 </style><div id="gate"><h1>Private travel planner</h1><p id="progress" role="status">Checking your Google sign-in…</p><a href="https://script.google.com/macros/s/AKfycbyRABIuZgdeGw6oOHtEkBrM8TOvE2zCH6W5vCPkWEEhl3wKEmUOnTXvx7sVyS2uXRZhlw/exec" target="_top">Continue with Google</a><small>Use the Google account that owns this trip.</small></div>
 <div id="workspace" hidden><header><div class="wrap"><div class="line"><strong>TRAVEL PLANNER</strong><div class="tools"><button id="rename">Rename</button><button id="open">Import</button><button id="save" class="primary">Export trip ↓</button><input hidden type="file" id="file" accept=".json"></div></div><h1 id="title"></h1><div id="meta"></div></div></header>
-<main><nav id="days"></nav><div class="line"><div class="tools" id="tabs"></div><div class="tools"><button id="undo">Undo</button><button id="day">Edit day</button><button id="add" class="primary">+ Add stop</button></div></div>
+<main><nav id="days"></nav><div class="line"><div class="tools" id="tabs"></div><div class="tools"><button id="undo">Undo</button><button id="day">Edit day</button><button id="optimize" class="primary">Plan from locations</button><button id="add" class="primary">+ Add stop</button></div></div>
 <details id="guide" open><summary>How the times work</summary><div class="guide">
 <div><b>Your minutes</b>Enter the total time you want in yellow. Clear it to use the suggestion. A minimum still applies.</div>
 <div><b>Suggested min</b>The default duration for this stop or journey. Change it with Edit.</div>
@@ -72,6 +72,23 @@ SOFTWARE.
 <label>Arrival clock change in minutes (+60 or −60)<input type="number" name="shift" min="-1440" max="1440" required></label>
 <label>2025 visit (reference only)<input name="old"></label><label>Notes / transport mode<input name="note"></label>
 <div class="line"><button type="button" id="remove">Delete</button><button type="button" id="cancel">Cancel</button><button class="primary">Save stop</button></div></form></dialog>
+<style>
+#tabs{display:flex!important;flex-wrap:wrap;gap:4px}
+#tabs button{flex:1 0 auto}
+.catalog{padding:14px;white-space:normal;line-height:1.45}
+.cards,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,254px),1fr));gap:10px}
+.catalog article,.choice{padding:14px;border:1px solid #d8e3de;border-radius:14px;background:white;overflow-wrap:anywhere}
+.catalog small,.choice small{display:block;color:#506964;margin:5px 0}
+.catalog label,#locForm label{display:block;margin:8px 0}
+.catalog input:not([type=checkbox]),.catalog select,#locForm input,#locForm select{display:block;width:100%;min-width:0;padding:10px;margin-top:4px}
+.catalog input[type=checkbox]{width:19px;height:19px;vertical-align:middle;margin-right:9px;accent-color:#147665}
+.catalog .choice:has(:checked){background:#ecfaf4;border-color:#147665}
+.catalog a{color:#106c5b}.catalog [hidden]{display:none!important}
+#locBox{width:min(560px,95vw);max-height:90dvh;overflow:auto}
+#locForm{display:block}.catalog h3{margin:8px 0}
+#proposal{border-left:4px solid #168472;padding:0 12px;margin:14px 0}
+</style>
+<dialog id="locBox"><form id="locForm"></form></dialog>
 <script>
 const seed={};
 const $=id=>document.getElementById(id), esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -132,6 +149,8 @@ function placeKey(name,d){
 }
 function keyFor(d,i,origin=false){
  const items=trip.days[d].items,x=items[i],parts=x.name.split('→');
+ if(origin&&x.fromId)return x.fromId;
+ if(!origin&&x.locId)return x.locId;
  if(origin)return parts.length>1?placeKey(parts[0],d):'';
  if(x.type!=='Travel'&&i&&items[i-1].type==='Travel'&&/^(lunch|dinner|early dinner|french dinner|pre-theatre dinner|tour check-in|london return|optional seine cruise)/i.test(x.name))
  return keyFor(d,i-1);
@@ -476,6 +495,159 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopGPS();e
 window.addEventListener('pagehide',stopGPS);
 
 
+
+// A destination key is shared with Maps. Visit durations are snapshots.
+const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function library(){
+ const all=new Map();
+ trip.days.forEach((day,d)=>day.items.forEach((e,i)=>{
+  if(['Travel','Wait','Marker'].includes(e.type)||e.shift)return;
+  const id=keyFor(d,i);
+  if(!all.has(id)||all.get(id).mins<(e.mine||e.base))all.set(id,{id,name:e.name,mins:e.mine||e.base||30,min:e.min,old:e.old,type:e.type,pin:e.mapTo||'',area:day.label.split('|')[1]||''})
+ }));
+ for(const p of trip.catalog||[])all.set(p.id,p);
+ return [...all.values()].map(p=>({...p,pin:pinData(p.id).value||p.pin||''})).sort((a,b)=>a.name.localeCompare(b.name))
+}
+const toMin=s=>+s.slice(0,2)*60+(+s.slice(3));
+function hours(p,date){
+ const special=(p.exceptions||'').split('\n').find(s=>s.startsWith(date+' '));
+ return special?special.slice(11).trim():p.week?.[new Date(date+'T00:00Z').getUTCDay()]||''
+}
+function dayDate(){
+ const m=current().label.match(/\b(\d{1,2})\s+([a-z]{3})/i),mo=m?'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[2].toLowerCase()):-1;
+ return current().date||(mo<0?'':new Date(Date.UTC(+(trip.title.match(/20\d\d/)||[2027])[0],mo,+m[1])).toISOString().slice(0,10))
+}
+const price=p=>p.cost==null||p.cost===''?'Price unknown':+p.cost===0?'Free':p.currency+' '+p.cost+' / person';
+function catalogPage(){
+ const db=library();
+ $('summary').innerHTML='<h2>Locations · '+db.length+'</h2><button class="primary" id="createLoc">+ New location</button>';
+ $('status').textContent='Locations and pins save with your private trip.';
+ $('view').innerHTML='<div class="catalog"><input id="findLoc" type="search" placeholder="Search by place or area" aria-label="Search locations"><p>From your itinerary and saved places. Hours and prices are your entries. Verify holiday exceptions before planning.</p><div class="cards">'+db.map((p,i)=>'<article><strong>'+esc(p.name)+'</strong><small>'+esc(p.area)+' · '+p.mins+' min · '+esc(price(p))+'</small><small>'+esc(hours(p,dayDate())||'Hours unknown')+' · '+esc(dayDate()||'Select a dated day')+'</small><button data-loc="'+i+'">Edit</button> '+link(pinURL(p.pin||p.name),'Google Maps ↗')+(coords(p.pin)?'':'<small>Needs coordinates for routing</small>')+'</article>').join('')+'</div></div>';
+ $('findLoc').oninput=e=>$('view').querySelectorAll('article').forEach((el,i)=>el.hidden=!(db[i].name+' '+db[i].area).toLowerCase().includes(e.target.value.toLowerCase()));
+ $('createLoc').onclick=()=>locationForm();
+ $('view').querySelectorAll('[data-loc]').forEach(b=>b.onclick=()=>locationForm(db[b.dataset.loc]))
+}
+function locationForm(p={id:crypto.randomUUID(),mins:60,type:'Stop'}){
+ const form=$('locForm'),field=(k,label,attr='',v=p[k])=>'<label>'+label+'<input name="'+k+'" value="'+esc(v)+'" '+attr+'></label>';
+ form.innerHTML='<h2>'+esc(p.name||'New location')+'</h2>'+field('name','Location','required maxlength="100"')+
+ field('area','City / neighborhood')+field('pin','Shared Google Maps pin · latitude, longitude or address')+'<a id="lookup" target="_blank" rel="noreferrer">Find on Google Maps ↗</a><p>Copy coordinates for routing. Changes to a shared pin also affect Maps. Existing visit times stay as scheduled.</p><div class="fields">'+field('mins','Visit minutes','type="number" required min="'+Math.max(1,p.min||0)+'" max="1440"')+field('cost','Cost per person','type="number" min="0" step="0.01"')+'</div><label>Currency<select name="currency">'+['GBP','EUR','USD'].map(c=>'<option '+(p.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><h3>Local opening hours</h3>Use 09:00-17:30 or closed. Separate split hours with commas. Blank means unknown.<div class="fields">'+weekdays.map((s,i)=>field('w'+i,s,'',p.week?.[i])).join('')+'</div><label>Date overrides, one per line<textarea name="exceptions" placeholder="2027-03-28 closed">'+esc(p.exceptions)+'</textarea></label>'+field('notes','Notes / booking details')+'<div class="line"><button type="button" id="locCancel">Cancel</button><button class="primary">Save location</button></div>';
+ const lookup=()=>$('lookup').href=pinURL(form.elements.pin.value||form.elements.name.value);
+ form.oninput=lookup;lookup();$('locCancel').onclick=()=>$('locBox').close();
+ form.onsubmit=ev=>{
+  ev.preventDefault();
+  const v=Object.fromEntries([...new FormData(form)].map(([k,x])=>[k,x.trim()]));
+  const week=weekdays.map((_,i)=>v['w'+i].toLowerCase()),exceptions=v.exceptions.toLowerCase().split('\n').map(x=>x.trim()).filter(Boolean);
+  const valid=s=>s==='closed'||s.split(/,\s*/).every(t=>/^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(t)&&toMin(t)<toMin(t.slice(6)));
+  if(!v.name||week.some(s=>s&&!valid(s))||exceptions.some(s=>!/^\d{4}-\d\d-\d\d /.test(s)||!valid(s.slice(11))))return alert('Check the name and hours. Example date override: 2027-03-28 10:00-16:00');
+  if(/https?:/i.test(v.pin))return alert('Paste coordinates or an address instead of a link.');
+  change(()=>{
+   if(v.pin!==pinData(p.id).value){trip.pins??={};trip.pins['p:'+p.id]=v.pin;}
+   const row={...p,name:v.name,area:v.area,mins:+v.mins,cost:v.cost,currency:v.currency,notes:v.notes,week,exceptions:exceptions.join('\n')};
+   delete row.pin;
+   trip.catalog=[...(trip.catalog||[]).filter(q=>q.id!==p.id),row]
+  });$('locBox').close()
+ };$('locBox').showModal()
+}
+
+function hop(a,b){
+ if(!a||!b||a.id===b.id)return 0;
+ const [x,y]=coords(a.pin),[u,v]=coords(b.pin);if(x===u&&y===v)return 0;
+ const km=111*Math.hypot(x-u,(y-v)*Math.cos((x+u)*Math.PI/360));
+ return Math.ceil(Math.min(km*16+3,km*4+18))
+}
+function fitStops(pool,start,end,left,right){
+ let best={path:[],cost:Infinity},states=[{path:[],at:start,last:left,travel:0}];
+ // Earliest finishing paths and short journeys first. Bound search on phones.
+ for(let n=0;n<pool.length&&states.length;n++){
+  const next=[];
+  for(const s of states)for(const p of pool){
+   if(s.path.some(x=>x.p===p))continue;
+   const leg=hop(s.last,p),arrival=s.at+leg;
+   for(const [open,close] of p.windows){
+    const begin=Math.max(open,arrival),at=begin+p.mins;
+    if(at>close||at>end)continue;
+    const path=s.path.concat({p,begin,leg}),travel=s.travel+leg,back=hop(p,right);
+    next.push({path,at,last:p,travel});
+    const cost=at+back+travel+back;
+    if(at+back<=end&&(path.length>best.path.length||path.length===best.path.length&&cost<best.cost))best={path,back,cost};
+    break
+   }
+  }
+  states=next.sort((a,b)=>a.at-b.at+(a.travel-b.travel)*.35).slice(0,350)
+ }
+ return best
+}
+function buildDay(){
+ const day=current(),items=day.items,db=library(),rows=plan(day).rows.filter(x=>x.i!=null);
+ const opt=(e,i)=>'<option value="'+i+'">'+time(rows[i].start)+' '+esc(e.name)+'</option>';
+ const choices=items.map((e,i)=>e.type==='Travel'?'':opt(e,i)).join('');
+ $('summary').innerHTML='<h2>'+esc(day.label)+'</h2><button id="backDay">Back to planner</button>';
+ $('status').textContent='Preview only until you apply. Undo restores your previous schedule.';
+ $('view').innerHTML='<div class="catalog"><h3>Plan a block of time</h3>Choose the stops to keep on either side. The preview replaces only the rows between them. Timed stops and time-zone changes are protected.<div class="fields"><label>After<select id="afterLoc"><option value="-1">Start of day</option>'+choices+'</select></label><label>Before<select id="beforeLoc">'+choices+'<option value="'+items.length+'">End of day</option></select></label><label>Local date<input type="date" id="visitDate" value="'+esc(dayDate())+'"></label><label>Earliest departure<input id="earliest" type="time" value="09:00"></label><label>Finish by<input id="latest" type="time" value="19:00"></label></div><p id="replaceInfo"></p><h3>Choose places</h3><label><input type="checkbox" id="assume">Allow places with unknown hours</label><input type="search" id="lookFor" placeholder="Filter locations" aria-label="Filter locations"><div id="pickList" class="cards"></div><p>Estimated walking or transit minutes use straight-line distances. Check actual routes in Maps. The search favors more visits, then shorter travel and less waiting.</p><button id="tryDay" class="primary">Preview best fit</button> <button data-tab="5">Manage locations</button><div id="proposal" aria-live="polite"></div></div>';
+ $('backDay').onclick=()=>{mode=0;render()};
+ $('afterLoc').value=String(items.findLastIndex(e=>e.type!=='Travel'));$('beforeLoc').value=String(items.length);
+ const selected=new Set(),idx=()=>[+$('afterLoc').value+1,+$('beforeLoc').value];
+ const filter=()=>$('pickList').querySelectorAll('label').forEach((el,i)=>el.hidden=!(db[i].name+' '+db[i].area).toLowerCase().includes($('lookFor').value.toLowerCase()));
+ let lastRange;
+ function refresh(){
+  const [a,b]=idx(),removed=items.slice(a,b);if(lastRange!==a+'-'+b)selected.clear();
+  if(a<=b&&lastRange!==a+"-"+b)for(let i=a;i<b;i++)if(items[i].type!=='Travel') {
+   const j=db.findIndex(p=>p.id===keyFor(di,i));if(j>=0)selected.add(j)
+  }
+  lastRange=a+'-'+b;
+  $('replaceInfo').textContent=a>b?'Select boundaries in order.':removed.length?'Would replace: '+removed.map(e=>e.name).join(' · '):'No existing rows to remove.';
+  $('pickList').innerHTML=db.map((p,i)=>{
+   const h=hours(p,$('visitDate').value),existing=items.some((e,j)=>(j<a||j>=b)&&e.type!=='Travel'&&keyFor(di,j)===p.id);
+   return '<label class="choice"><input type="checkbox" value="'+i+'" '+(selected.has(i)?'checked ':'')+(existing||h==='closed'||!coords(p.pin)?'disabled':'')+'>'+esc(p.name)+'<small>'+esc(p.area)+' · '+p.mins+' min · '+esc(price(p))+'</small><small>'+esc(h||'Hours unknown')+(existing?' · Already scheduled':'')+(!coords(p.pin)?' · Needs coordinates':'')+'</small></label>'
+  }).join('');filter()
+ }
+ refresh();
+ $('view').querySelector('.catalog').oninput=e=>{
+  if(e.target.id==='lookFor')return filter();
+  $('proposal').innerHTML='';
+  if(e.target.closest('#pickList')){const i=+e.target.value;e.target.checked?selected.add(i):selected.delete(i)}
+  else if(['afterLoc','beforeLoc','visitDate'].includes(e.target.id))refresh()
+ };
+ $('tryDay').onclick=()=>{
+  const [a,b]=idx(),out=$('proposal'),date=$('visitDate').value;
+  out.innerHTML='';
+  const fail=s=>out.textContent=s;
+  if(!date||!$('earliest').value||!$('latest').value||a>b)return fail('Check the boundaries, date and times.');
+  if(dayDate()&&date!==dayDate())return fail('Use the date of the selected day.');
+  if(items.slice(a,b).some(e=>e.target!=null&&!e.autoTime||e.shift))return fail('This would replace a timed stop or time-zone change. Choose a smaller block.');
+  if(items.slice(a,b).some(e=>/coach|eurostar|flight/i.test(e.note+' '+e.name)&&!e.autoTime))return fail('Keep tours and long-distance journeys outside the block.');
+  const edge=i=>items[i]&&{id:keyFor(di,i),name:items[i].name,pin:items[i].mapTo||pinData(keyFor(di,i)).value};
+  const left=edge(a-1),right=edge(b);
+  for(const v of [left,right])if(v&&!coords(v.pin))return fail('Set coordinates for '+v.name+' in Maps first.');
+  const start=Math.max(rows[a-1]?.end||0,toMin($('earliest').value)),end=Math.min(items[b]?.target??1440,toMin($('latest').value));
+  if(start>=end)return fail('No time available between these boundaries.');
+  const skipped=[],pool=[];
+  for(const el of $('pickList').querySelectorAll('input:checked:not(:disabled)')){
+   const p=db[+el.value],h=hours(p,date);
+   if(!h&&!$('assume').checked){skipped.push(p.name+' (unknown hours)');continue}
+   const windows=(h||'00:00-24:00').split(/,\s*/).map(s=>s.split('-').map(toMin)).sort((a,b)=>a[0]-b[0]);
+   pool.push({...p,windows,unknown:!h})
+  }
+  const best=fitStops(pool,start,end,left,right),insert=[];
+  for(const p of pool)if(!best.path.some(x=>x.p===p))skipped.push(p.name+' (outside hours or no room in route)');
+  if(!best.path.length)return fail('No visits fit. Select available places or adjust the time window. '+skipped.join(', '));
+  let prev=left,now=start;
+  function journey(to,len){
+   if(len)insert.push({type:'Travel',name:prev.name+' → '+to.name,fromId:prev.id,locId:to.id,base:len,min:0,shift:0,autoTime:true,target:insert.length?null:start,note:len<=23?'Walk estimate':'Transit estimate',mapMode:len<=23?'walking':'transit',...(prev.pin!==pinData(prev.id).value?{mapFrom:prev.pin}:{}),...(to.pin!==pinData(to.id).value?{mapTo:to.pin}:{})});
+   now+=len;prev=to
+  }
+  for(const {p,begin,leg} of best.path){
+   journey(p,leg);
+   insert.push({name:p.name,type:p.type||'Stop',base:p.mins,min:p.min||0,old:p.old,shift:0,locId:p.id,autoTime:true,target:begin>now||!insert.length?begin:null,note:[p.notes,p.unknown?'Verify hours':''].filter(Boolean).join(' · '),...(p.pin!==pinData(p.id).value?{mapTo:p.pin}:{})});now=begin+p.mins
+  }
+  journey(right,best.back);
+  const revised=[...items.slice(0,a),...insert,...items.slice(b)],preview=plan({...day,items:revised});
+  if(preview.rows.some(r=>r.i>=a+insert.length&&r.gap<0&&r.gap<(rows[r.i-insert.length+b]?.gap||0)))return fail('This would delay a later timed event. Set an earlier finish.');
+  out.innerHTML='<h3>'+best.path.length+' visits · '+insert.reduce((n,e)=>n+(e.type==='Travel'?e.base:0),0)+' min travel</h3>'+preview.rows.filter(r=>r.i>=a&&r.i<a+insert.length).map(r=>'<p>'+time(r.start)+'–'+time(r.end)+' · '+esc(r.name)+'<small>'+esc(r.note)+'</small></p>').join('')+(skipped.length?'<p>Skipped · '+esc(skipped.join(', '))+'</p>':'')+'<button class="primary" id="applyDay">Apply · replace '+(b-a)+' rows</button>';
+  $('applyDay').onclick=()=>change(()=>{day.items=revised;if(!dayDate())day.date=date;mode=0})
+ }
+}
+
 function render(){
  $('workspace').classList.toggle('live',mode===3);
  const day=current(),p=plan(day);
@@ -483,10 +655,14 @@ function render(){
  $('days').innerHTML=trip.days.map((x,i)=>'<button data-day="'+i+'" class="'+(di===i?'active':'')+'">'+esc(x.label.split('|')[0])+'<small>'+esc(x.label.split('|')[1]||plan(x).span)+'</small></button>').join('')+'<button id="newday">+ Day</button>';
  $('days').hidden=mode===3;$('guide').hidden=mode!==0;$('undo').parentElement.hidden=mode===3;
  if(mode!==3&&mode!==4)$('days').querySelector('.active').scrollIntoView({block:'nearest',inline:'nearest'});
- $('tabs').innerHTML=['Planner','Gantt','Day totals','Live','Maps'].map((v,i)=>'<button class="'+(mode===i?'active':'')+'" data-tab="'+i+'">'+v+'</button>').join('');
+ $('tabs').innerHTML=['Planner','Gantt','Day totals','Live','Maps','Locations'].map((v,i)=>'<button class="'+(mode===i?'active':'')+'" data-tab="'+i+'">'+v+'</button>').join('');
  if(mode===3){showLive();return}stopGPS();
  $('undo').disabled=!historyStack.length;
- $('day').hidden=$('add').hidden=mode===4;if(mode===4){review();return}
+ $('optimize').hidden=mode!==0;$('optimize').onclick=()=>{mode=6;render()};
+ $('day').hidden=$('add').hidden=mode>=4;
+ if(mode===5){catalogPage();return}
+ if(mode===6){buildDay();return}
+ if(mode===4){review();return}
  $('summary').innerHTML=mode===2?'<h2>Trip overview</h2>':'<h2>'+esc(day.label)+'</h2><div>'+p.span+' &nbsp; · &nbsp; '+duration(p.travel)+' travel &nbsp; · &nbsp; '+p.waiting+' min free '+(p.late?'<b class="bad">'+p.late+' late</b>':'')+'</div>';
  $('view').innerHTML=mode===0?schedule(p):mode===1?gantt(p):table('Day|Local times|Elapsed|Travel|Free time|Late stops',trip.days.map((x,i)=>{let a=plan(x);return '<tr><td><button data-day="'+i+'">'+esc(x.label)+'</button></td><td>'+a.span+'</td><td>'+duration(a.rows.reduce((n,r)=>n+r.len,0))+'</td><td>'+duration(a.travel)+'</td><td>'+a.waiting+' min</td><td>'+a.late+'</td></tr>'}).join(''));
  $('status').textContent=(trip.notes||'')+' Refresh to see edits from another device.';
@@ -498,7 +674,7 @@ function edit(i){
  $('remove').hidden=!current().items[i];$('editor').showModal()
 }
 $('form').onsubmit=ev=>{ev.preventDefault();let e=Object.fromEntries(new FormData(ev.target));for(let k of ['base','min','shift'])e[k]=Number(e[k]);e.target=e.time?Number(e.time.slice(0,2))*60+Number(e.time.slice(3)):null;delete e.time;
- change(()=>{let items=current().items;items[editing]={...items[editing],...e};if(items[editing].mine!=null)items[editing].mine=Math.max(e.min,items[editing].mine);mode=0});$('editor').close()};
+ change(()=>{let items=current().items;items[editing]={...items[editing],...e,autoTime:false};if(items[editing].mine!=null)items[editing].mine=Math.max(e.min,items[editing].mine);mode=0});$('editor').close()};
 $('remove').onclick=()=>{change(()=>current().items.splice(editing,1));$('editor').close()};
 $('cancel').onclick=()=>$('editor').close();
 $('view').onchange=({target:t})=>{if(t.dataset.legtime){if(t.reportValidity())setLeg(t.dataset.legtime,t.value);return}if(t.dataset.min==null)return;let e=current().items[t.dataset.min];if(!t.checkValidity()){t.reportValidity();t.value=e.mine??'';return}change(()=>e.mine=t.value===''?null:+t.value)};
