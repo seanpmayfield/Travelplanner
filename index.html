@@ -508,7 +508,32 @@ function library(){
  for(const p of trip.catalog||[])all.set(p.id,p);
  return [...all.values()].map(p=>({...p,pin:pinData(p.id).value||p.pin||''})).sort((a,b)=>a.name.localeCompare(b.name))
 }
-const toMin=s=>+s.slice(0,2)*60+(+s.slice(3));
+const toMin=s=>+s.slice(0,2)*60+(+s.slice(3,5));
+function batchHours(db){
+ const form=$('locForm');
+ form.innerHTML='<h2>Import visitor details</h2><p>One row per location, separated by pipes. Use exact names and Sunday first. Existing details are kept. Use * for the regular hours or closed for a closure.</p><label>Name | Currency | Price | Regular hours | Sun Mon Tue Wed Thu Fri Sat | Note | Date overrides separated by semicolons<textarea rows="9" required name="batch" style="width:100%"></textarea></label><p id="batchInfo"></p><button type="button" id="batchCancel">Cancel</button> <button id="batchApply" class="primary" disabled>Save details</button>';
+ let additions=[];
+ $('batchCancel').onclick=()=>$('locBox').close();
+ form.oninput=()=>{
+  additions=[];const errors=[];
+  const good=t=>!t||t==='closed'||/^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/.test(t)&&toMin(t)<toMin(t.slice(6));
+  for(const line of form.elements.batch.value.trim().split('\n')){
+   const [name,currency,cost,regular,days,notes,dates='',extra]=line.split('|').map(x=>x.trim());
+   const matches=db.filter(p=>p.name===name),p=matches[0];
+   const week=(days||'* * * * * * *').split(/\s+/).map(t=>t==='*'?regular:t);
+   const exceptions=dates.split(';').filter(Boolean);
+   if(matches.length!==1||extra!=null||!notes||!['GBP','EUR','USD'].includes(currency)||!/^([0-9]+(\.\d{1,2})?)?$/.test(cost)||week.length!==7||!week.every(good)||exceptions.some(x=>!/^\d{4}-\d\d-\d\d .+/.test(x)||!good(x.slice(11)))||additions.some(q=>q.id===p.id)){errors.push(name);continue}
+   const row={...p,week:week.map((x,i)=>p.week?.[i]||x),exceptions:p.exceptions||exceptions.join('\n'),notes:p.notes||notes};
+   if(p.cost==null||p.cost===''){row.cost=cost;row.currency=currency}
+   delete row.pin;additions.push(row)
+  }
+  $('batchInfo').textContent=additions.length+' matched. '+(errors.length?'Check rows: '+errors.join(', '):'Ready to save.');
+  $('batchApply').disabled=!!errors.length||!additions.length
+ };
+ form.onsubmit=e=>{e.preventDefault();if($('batchApply').disabled)return;
+  change(()=>{trip.catalog=[...(trip.catalog||[]).filter(p=>!additions.some(q=>q.id===p.id)),...additions]});$('locBox').close()
+ };$('locBox').showModal()
+}
 function hours(p,date){
  const special=(p.exceptions||'').split('\n').find(s=>s.startsWith(date+' '));
  return special?special.slice(11).trim():p.week?.[new Date(date+'T00:00Z').getUTCDay()]||''
@@ -525,9 +550,12 @@ function catalogPage(){
  $('view').innerHTML='<div class="catalog"><input id="findLoc" type="search" placeholder="Search by place or area" aria-label="Search locations"><p>From your itinerary and saved places. Hours and prices are your entries. Verify holiday exceptions before planning.</p><div class="cards">'+db.map((p,i)=>'<article><strong>'+esc(p.name)+'</strong><small>'+esc(p.area)+' · '+p.mins+' min · '+esc(price(p))+'</small><small>'+esc(hours(p,dayDate())||'Hours unknown')+' · '+esc(dayDate()||'Select a dated day')+'</small><button data-loc="'+i+'">Edit</button> '+link(pinURL(p.pin||p.name),'Google Maps ↗')+(coords(p.pin)?'':'<small>Needs coordinates for routing</small>')+'</article>').join('')+'</div></div>';
  $('findLoc').oninput=e=>$('view').querySelectorAll('article').forEach((el,i)=>el.hidden=!(db[i].name+' '+db[i].area).toLowerCase().includes(e.target.value.toLowerCase()));
  $('createLoc').onclick=()=>locationForm();
+ $('summary').insertAdjacentHTML('beforeend','<button id="batchStart">Import details</button>');
+ $('batchStart').onclick=()=>batchHours(db);
  $('view').querySelectorAll('[data-loc]').forEach(b=>b.onclick=()=>locationForm(db[b.dataset.loc]))
 }
 function locationForm(p={id:crypto.randomUUID(),mins:60,type:'Stop'}){
+ $('locForm').oninput=null;
  const form=$('locForm'),field=(k,label,attr='',v=p[k])=>'<label>'+label+'<input name="'+k+'" value="'+esc(v)+'" '+attr+'></label>';
  form.innerHTML='<h2>'+esc(p.name||'New location')+'</h2>'+field('name','Location','required maxlength="100"')+
  field('area','City / neighborhood')+field('pin','Shared Google Maps pin · latitude, longitude or address')+'<a id="lookup" target="_blank" rel="noreferrer">Find on Google Maps ↗</a><p>Copy coordinates for routing. Changes to a shared pin also affect Maps. Existing visit times stay as scheduled.</p><div class="fields">'+field('mins','Visit minutes','type="number" required min="'+Math.max(1,p.min||0)+'" max="1440"')+field('cost','Cost per person','type="number" min="0" step="0.01"')+'</div><label>Currency<select name="currency">'+['GBP','EUR','USD'].map(c=>'<option '+(p.currency===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><h3>Local opening hours</h3>Use 09:00-17:30 or closed. Separate split hours with commas. Blank means unknown.<div class="fields">'+weekdays.map((s,i)=>field('w'+i,s,'',p.week?.[i])).join('')+'</div><label>Date overrides, one per line<textarea name="exceptions" placeholder="2027-03-28 closed">'+esc(p.exceptions)+'</textarea></label>'+field('notes','Notes / booking details')+'<div class="line"><button type="button" id="locCancel">Cancel</button><button class="primary">Save location</button></div>';
